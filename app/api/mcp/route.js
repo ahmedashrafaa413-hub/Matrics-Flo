@@ -15,6 +15,7 @@ import {
 import { MAX_RANGE_DAYS, parseCustomRange } from "../../../lib/mcpDateRange.mjs";
 import { MAX_DAILY_RANGE_DAYS } from "../../../lib/snapchatDaily.mjs";
 import { ACTION_REPORT_TIMES } from "../../../lib/snapchatApi";
+import { WriteRefused, listSnapchatChanges, proposeSnapchatChange, proposeSnapchatUndo, writeStatus } from "../../../lib/snapchatWrite";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -128,6 +129,64 @@ const GET_GA4_OVERVIEW_TOOL = {
   }
 };
 
+const SNAP_PROPOSE_CHANGE_TOOL = {
+  name: "snap_propose_change",
+  description: "PROPOSE one Snapchat change; it does NOT change anything. The owner approves it on the MetricsFlo approval page with a PIN that Claude never has, and only then it runs. kinds: adsquad_budget (adsquad_id, daily_budget), adsquad_bid (adsquad_id, bid, optional bid_strategy TARGET_COST or LOWEST_COST_WITH_MAX_BID), status (level campaign/adsquad/ad, entity_id, status ACTIVE or PAUSED), duplicate_adsquad (adsquad_id, name, daily_budget 40-60, bid, optional bid_strategy, optional ad_ids up to 4; the copy and its ads are created PAUSED). Money is in account currency (USD for REAL FIETNES). Hard caps and Ahmed's rules (no Auto Bid, max 4 ads per ad squad, budget/bid raise limits per step and per 24h) refuse anything outside them. The answer includes recent_changes (last 72h edits from Snapchat change history) and approve_url: give the owner the summary, warnings and approve_url. Off unless the owner enabled writes for the account.",
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+  inputSchema: {
+    type: "object",
+    properties: {
+      workspace_id: { type: "string", description: "Workspace UUID" },
+      account_id: { type: "string", description: "Snapchat ad account ID from list_ad_accounts" },
+      kind: { type: "string", enum: ["adsquad_budget", "adsquad_bid", "status", "duplicate_adsquad"] },
+      adsquad_id: { type: "string", description: "Ad squad ID (adsquad_budget, adsquad_bid, duplicate_adsquad)" },
+      level: { type: "string", enum: ["campaign", "adsquad", "ad"], description: "status only" },
+      entity_id: { type: "string", description: "status only: campaign, ad squad or ad ID" },
+      status: { type: "string", enum: ["ACTIVE", "PAUSED"], description: "status only" },
+      daily_budget: { type: "number", description: "New daily budget in account currency (adsquad_budget, duplicate_adsquad)" },
+      bid: { type: "number", description: "Bid / target cost in account currency (adsquad_bid, duplicate_adsquad)" },
+      bid_strategy: { type: "string", enum: ["TARGET_COST", "LOWEST_COST_WITH_MAX_BID"], description: "Optional; default keeps the current one" },
+      name: { type: "string", description: "duplicate_adsquad: name of the new ad squad (put the real bid in the name)" },
+      ad_ids: { type: "array", items: { type: "string" }, description: "duplicate_adsquad: ads to copy (max 4). Default: the source's active ads." },
+      reason: { type: "string", description: "Why: the evidence (7/1 ROAS, CPA, spend vs budget) shown to the owner on the approval page" }
+    },
+    required: ["workspace_id", "account_id", "kind"],
+    additionalProperties: false
+  }
+};
+const SNAP_PROPOSE_UNDO_TOOL = {
+  name: "snap_propose_undo",
+  description: "PROPOSE undoing an applied Snapchat change (from snap_list_changes): budget/bid/status go back to their before values; a duplicate is paused (never deleted). Needs the owner's approval like any change.",
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+  inputSchema: {
+    type: "object",
+    properties: {
+      workspace_id: { type: "string", description: "Workspace UUID" },
+      account_id: { type: "string", description: "Snapchat ad account ID" },
+      change_id: { type: "string", description: "change_id of an applied change" },
+      reason: { type: "string" }
+    },
+    required: ["workspace_id", "account_id", "change_id"],
+    additionalProperties: false
+  }
+};
+const SNAP_LIST_CHANGES_TOOL = {
+  name: "snap_list_changes",
+  description: "The Snapchat change log of this server: proposals and their status (pending, applied, rejected, expired, stale, failed, unknown) with before/after values, result and approve_url for pending ones. Also says whether changes are enabled for the account and the safety limits in force.",
+  annotations: { readOnlyHint: true },
+  inputSchema: {
+    type: "object",
+    properties: {
+      workspace_id: { type: "string", description: "Workspace UUID" },
+      account_id: { type: "string", description: "Optional Snapchat ad account ID" },
+      status: { type: "string", enum: ["pending", "applied", "rejected", "expired", "stale", "failed", "unknown"] },
+      limit: { type: "number", description: "Default 20, max 100" }
+    },
+    required: ["workspace_id"],
+    additionalProperties: false
+  }
+};
+
 function rpc(id, result) { return NextResponse.json({ jsonrpc: "2.0", id, result }, { headers: { "Cache-Control": "no-store", "MCP-Protocol-Version": "2025-03-26" } }); }
 function fail(id, code, message, status = 400, requestUrl = null) {
   const headers = { "Cache-Control": "no-store" };
@@ -205,7 +264,7 @@ export async function POST(request) {
   }
   if (body.method === "notifications/initialized") return new Response(null, { status: 202, headers: { "Cache-Control": "no-store" } });
   if (body.method === "ping") return rpc(id, {});
-  if (body.method === "tools/list") return rpc(id, { tools: [ACCOUNTS_TOOL, FIELDS_TOOL, WORKSPACES_TOOL, TOOL, LIST_AD_ACCOUNTS_TOOL, GET_META_INSIGHTS_TOOL, GET_SNAPCHAT_INSIGHTS_TOOL, GET_SNAPCHAT_CHANGE_HISTORY_TOOL, GET_GA4_OVERVIEW_TOOL] });
+  if (body.method === "tools/list") return rpc(id, { tools: [ACCOUNTS_TOOL, FIELDS_TOOL, WORKSPACES_TOOL, TOOL, LIST_AD_ACCOUNTS_TOOL, GET_META_INSIGHTS_TOOL, GET_SNAPCHAT_INSIGHTS_TOOL, GET_SNAPCHAT_CHANGE_HISTORY_TOOL, GET_GA4_OVERVIEW_TOOL, SNAP_LIST_CHANGES_TOOL, SNAP_PROPOSE_CHANGE_TOOL, SNAP_PROPOSE_UNDO_TOOL] });
   if (body.method !== "tools/call") return fail(id, -32601, "Method not found", 404);
 
   const { name, arguments: args = {} } = body.params || {};
@@ -220,7 +279,10 @@ export async function POST(request) {
     [GET_META_INSIGHTS_TOOL.name]: ["workspace_id", "account_id", "date_preset", "since", "until", "level"],
     [GET_SNAPCHAT_INSIGHTS_TOOL.name]: ["workspace_id", "account_id", "date_preset", "since", "until", "level", "campaign_id", "adsquad_id", "daily", "action_report_time"],
     [GET_SNAPCHAT_CHANGE_HISTORY_TOOL.name]: ["workspace_id", "account_id", "date_preset", "since", "until", "level", "campaign_id", "entity_id", "categories"],
-    [GET_GA4_OVERVIEW_TOOL.name]: ["workspace_id", "date_preset", "since", "until", "property_id"]
+    [GET_GA4_OVERVIEW_TOOL.name]: ["workspace_id", "date_preset", "since", "until", "property_id"],
+    [SNAP_PROPOSE_CHANGE_TOOL.name]: ["workspace_id", "account_id", "kind", "adsquad_id", "level", "entity_id", "status", "daily_budget", "bid", "bid_strategy", "name", "ad_ids", "reason"],
+    [SNAP_PROPOSE_UNDO_TOOL.name]: ["workspace_id", "account_id", "change_id", "reason"],
+    [SNAP_LIST_CHANGES_TOOL.name]: ["workspace_id", "account_id", "status", "limit"]
   };
   const allowedArgs = TOOL_ARGS[name];
   if (!allowedArgs) return fail(id, -32602, "Unknown tool");
@@ -266,6 +328,56 @@ export async function POST(request) {
   if (range?.error) return fail(id, -32602, range.error);
   // What the caller sees as the period of the numbers.
   const period = range ? { date_preset: "custom", date_range: { since: range.since, until: range.until } } : { date_preset: datePreset };
+
+  if (name === SNAP_PROPOSE_CHANGE_TOOL.name || name === SNAP_PROPOSE_UNDO_TOOL.name || name === SNAP_LIST_CHANGES_TOOL.name) {
+    const accountId = typeof args.account_id === "string" ? args.account_id.trim() : "";
+    if (accountId && !/^[A-Za-z0-9-]{1,64}$/.test(accountId)) return fail(id, -32602, "Invalid account_id");
+    const origin = (process.env.METRICSFLO_PUBLIC_ORIGIN || "https://www.metricsflo.com").replace(/\/+$/, "");
+    let account = null;
+    if (accountId) {
+      try {
+        const { snapchat } = await getAdAccounts(workspaceId, { discoverLive: false });
+        account = snapchat.accounts.find((a) => a.id === accountId);
+      } catch (e) { return toolError(`Ad accounts unavailable: ${e.message}`); }
+      if (!account) return toolError(`Snapchat account ${accountId} is not connected to this workspace. Use list_ad_accounts to see valid IDs.`);
+    } else if (name !== SNAP_LIST_CHANGES_TOOL.name) return fail(id, -32602, "account_id is required");
+    try {
+      if (name === SNAP_LIST_CHANGES_TOOL.name) {
+        if (args.status !== undefined && !["pending", "applied", "rejected", "expired", "stale", "failed", "unknown"].includes(args.status)) return fail(id, -32602, "Invalid status");
+        const limit = args.limit === undefined ? 20 : Number(args.limit);
+        if (!Number.isInteger(limit) || limit < 1 || limit > 100) return fail(id, -32602, "limit must be 1-100");
+        const { policy, blocked } = writeStatus(accountId);
+        const changes = await listSnapchatChanges({ workspaceId, accountId, status: args.status || "", limit, origin });
+        return ok({
+          success: true,
+          writes_enabled: !blocked,
+          ...(blocked ? { writes_blocked_reason: blocked } : {}),
+          ...(policy ? { limits: {
+            currency: account?.currency || "account currency",
+            max_adsquad_daily_budget: policy.maxAdsquadDailyBudget, min_daily_budget: policy.minDailyBudget,
+            max_budget_raise_per_step_pct: policy.maxBudgetStepPct, max_budget_raise_per_24h_pct: policy.maxBudget24hPct,
+            max_bid: policy.maxBid, max_bid_raise_per_step_pct: policy.maxBidStepPct,
+            max_added_daily_budget_per_24h: policy.maxAddedBudget24h,
+            new_adsquad_budget: [policy.newAdsquadMinBudget, policy.newAdsquadMaxBudget],
+            max_ads_per_adsquad: policy.maxAdsPerAdsquad, auto_bid_allowed: policy.allowAutoBid,
+            approval_expires_after_hours: policy.approvalTtlHours
+          } } : {}),
+          changes
+        });
+      }
+      if (name === SNAP_PROPOSE_UNDO_TOOL.name) {
+        const changeId = typeof args.change_id === "string" ? args.change_id.trim() : "";
+        if (!/^[0-9a-f-]{36}$/i.test(changeId)) return fail(id, -32602, "Invalid change_id");
+        const reason = typeof args.reason === "string" ? args.reason.slice(0, 600) : "";
+        return ok(await proposeSnapchatUndo({ workspaceId, accountId, changeId, currency: account.currency || null, origin, reason }));
+      }
+      const { workspace_id: _w, account_id: _a, ...changeArgs } = args;
+      return ok(await proposeSnapchatChange({ workspaceId, accountId, args: changeArgs, currency: account.currency || null, origin }));
+    } catch (e) {
+      if (e instanceof WriteRefused) return toolError(e.message);
+      return toolError(`Snapchat change tool failed: ${e.message}`);
+    }
+  }
 
   if (name === LIST_AD_ACCOUNTS_TOOL.name) {
     try {
