@@ -158,6 +158,15 @@ test("Meta: paused sales campaign, set-up copied, Advantage audience off", async
   assert.deepEqual([ad.creative, ad.adset_id, ad.status], [{ creative_id: "new3" }, "new2", "PAUSED"]);
 });
 
+test("Meta: manual placements of the source ad set are kept", async () => {
+  const placements = { publisher_platforms: ["instagram"], instagram_positions: ["story"], device_platforms: ["mobile"] };
+  const reads = metaReads({ id: "k1", object_story_spec: story });
+  Object.assign(reads["/ads"].data[0].adset.targeting, placements);
+  const { plan } = await prepare("meta", "act_1", spec({ bid: undefined }), platform(reads, () => ({})).fetchImpl);
+  const { publisher_platforms, instagram_positions, device_platforms } = plan.groups[0].body.targeting;
+  assert.deepEqual({ publisher_platforms, instagram_positions, device_platforms }, placements);
+});
+
 test("Meta: a flexible ad is reused as it is, or refused when its copy changes", async () => {
   const { fetchImpl } = platform(metaReads({ id: "k1", asset_feed_spec: { link_urls: [{ website_url: "https://shop.example/p1" }], titles: [{ text: "T" }] } }), () => ({}));
   const { plan } = await prepare("meta", "act_1", spec({ bid: undefined }), fetchImpl);
@@ -193,6 +202,12 @@ test("TikTok: disabled Smart+ campaign with manual audience and Target Cost", as
   const requestIds = writes.map((w) => w.body.request_id);
   assert.equal(new Set(requestIds).size, 3);
   assert.ok(requestIds.every((x) => /^\d+$/.test(x)));
+});
+
+test("TikTok: a source ad group that does not optimize for purchases is refused", async () => {
+  const reads = structuredClone(tiktokReads);
+  reads["/smart_plus/adgroup/get/"].data.list[0].optimization_event = "ON_WEB_CART";
+  await assert.rejects(prepare("tiktok", "7", ttSpec, platform(reads, () => ({})).fetchImpl), /optimizes for ON_WEB_CART, not for purchases/);
 });
 
 test("TikTok: an error code in a 200 reply is a failure", async () => {
