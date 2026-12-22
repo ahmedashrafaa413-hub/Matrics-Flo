@@ -8,8 +8,7 @@
 //      Vercel; wrong PINs are rate-limited (5 per 15 minutes).
 //   4. Same-origin POST only (no cross-site form posts).
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { requireUser } from "../../../../lib/serverAuth";
+import { ownerFromCookie } from "../../../../lib/approvalOwner";
 import { assertTrustedMutation } from "../../../../lib/requestSecurity.mjs";
 import { consumeRateLimit } from "../../../../lib/rateLimit.mjs";
 import { createSupabaseAdminClient } from "../../../../lib/supabaseServer";
@@ -22,27 +21,6 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const json = (body, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
-
-async function ownerFromCookie(request) {
-  if (request.headers.get("authorization")) {
-    const e = new Error("Approvals accept the browser session only, not API tokens.");
-    e.status = 403;
-    throw e;
-  }
-  if (!cookies().get("sb-access-token")?.value && !cookies().get("sb-refresh-token")?.value) {
-    const e = new Error("Sign in to MetricsFlo first.");
-    e.status = 401;
-    throw e;
-  }
-  const user = await requireUser(request);
-  const ownerId = process.env.METRICSFLO_AI_OWNER_USER_ID;
-  if (!ownerId || user.id !== ownerId) {
-    const e = new Error("Only the MetricsFlo owner can approve Snapchat changes.");
-    e.status = 403;
-    throw e;
-  }
-  return user;
-}
 
 export async function GET(request) {
   let user;
