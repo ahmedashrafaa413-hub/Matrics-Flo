@@ -74,7 +74,9 @@ function ConnectionsPageInner() {
   const [snapAccount,     setSnapAccount]     = useState("");
   const [snapStatus,      setSnapStatus]      = useState("");
   const [tiktokConnected, setTiktokConnected] = useState(false);
+  const [tiktokAccounts,  setTiktokAccounts]  = useState([]);
   const [tiktokAccount,   setTiktokAccount]   = useState("");
+  const [selectedTiktok,  setSelectedTiktok]  = useState("");
   const [tiktokStatus,    setTiktokStatus]    = useState("");
 
   useEffect(() => {
@@ -120,7 +122,15 @@ function ConnectionsPageInner() {
       setSnapConnected(Boolean(providers.snapchat?.connected));
       setSnapAccount(providers.snapchat?.account_name || "");
       setTiktokConnected(Boolean(providers.tiktok?.connected));
+      const tiktokList = providers.tiktok?.accounts || [];
+      setTiktokAccounts(tiktokList);
       setTiktokAccount(providers.tiktok?.account_name || "");
+      const savedTiktok = getSetting("primary_tiktok_account", "");
+      const tiktokDefault = tiktokList.some((account) => account.id === savedTiktok)
+        ? savedTiktok
+        : tiktokList?.[0]?.id || "";
+      setSelectedTiktok(tiktokDefault);
+      if (tiktokDefault) saveSetting("primary_tiktok_account", tiktokDefault);
     } catch (e) {
       setMetaConnected(false);
       setMetaStatus(e.message || "Not connected");
@@ -130,7 +140,9 @@ function ConnectionsPageInner() {
       setSnapConnected(false);
       setSnapAccount("");
       setTiktokConnected(false);
+      setTiktokAccounts([]);
       setTiktokAccount("");
+      setSelectedTiktok("");
     } finally {
       setMetaLoading(false);
     }
@@ -516,6 +528,27 @@ function ConnectionsPageInner() {
               {tiktokConnected ? "Reconnect" : "Connect TikTok"}
             </a>
           </div>
+          {tiktokConnected && tiktokAccounts.length > 0 && (
+            <div style={{ padding: "18px 24px", borderTop: "1px solid var(--border)" }}>
+              <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "1px", marginBottom: 8 }}>
+                TikTok Ad Account ({tiktokAccounts.length})
+              </label>
+              <select
+                value={selectedTiktok}
+                onChange={(event) => {
+                  setSelectedTiktok(event.target.value);
+                  saveSetting("primary_tiktok_account", event.target.value);
+                }}
+                style={{ width: "100%", background: "rgba(255,255,255,0.04)", color: "var(--text)", border: "1px solid var(--border-2)", borderRadius: "var(--radius-md)", padding: "11px 14px", fontSize: 14, fontWeight: 500, fontFamily: "inherit", outline: "none" }}
+              >
+                {tiktokAccounts.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.name} — {account.currency || "USD"}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
         {tiktokStatus && (
           <div style={{ marginTop: 10, padding: "10px 16px", borderRadius: "var(--radius-md)", fontSize: 13, fontWeight: 500, background: tiktokStatus.startsWith("error:") ? "rgba(239,68,68,0.08)" : "rgba(6,214,160,0.08)", border: tiktokStatus.startsWith("error:") ? "1px solid rgba(239,68,68,0.3)" : "1px solid rgba(6,214,160,0.3)", color: tiktokStatus.startsWith("error:") ? "#f87171" : "#06d6a0" }}>
