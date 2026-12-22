@@ -43,7 +43,7 @@ export default function TermsPage() {
         <p>We may update these Terms as MetricsFlo evolves. Continued use after updated Terms are published constitutes acceptance of the revised Terms.</p>
 
         <h2>Contact</h2>
-        <p>Questions about these Terms or the service may be submitted by email to <a href="mailto:ahmed.ashraf.aa413@gmail.com">ahmed.ashraf.aa413@gmail.com</a>.</p>
+        <p>Questions about these Terms or the service may be submitted by email to <a href="mailto:ahmed@metricsflo.com">ahmed@metricsflo.com</a>.</p>
       </article>
     </div>
   );

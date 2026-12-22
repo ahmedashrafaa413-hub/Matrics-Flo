@@ -49,7 +49,7 @@ export default function PrivacyPage() {
         <p>We may update this policy as the platform evolves. The effective date above will be updated when material changes are published.</p>
 
         <h2>Contact</h2>
-        <p>For privacy questions, access requests, or deletion requests, email <a href="mailto:ahmed.ashraf.aa413@gmail.com">ahmed.ashraf.aa413@gmail.com</a>.</p>
+        <p>For privacy questions, access requests, or deletion requests, email <a href="mailto:ahmed@metricsflo.com">ahmed@metricsflo.com</a>.</p>
       </article>
     </div>
   );
