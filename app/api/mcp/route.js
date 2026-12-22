@@ -47,7 +47,7 @@ const TOOL = {
 };
 const LIST_AD_ACCOUNTS_TOOL = {
   name: "list_ad_accounts",
-  description: "List Meta and Snapchat ad accounts connected to a workspace. Returns account IDs and names needed for get_meta_insights and get_snapchat_insights.",
+  description: "List Meta, Snapchat, and TikTok ad accounts connected to a workspace. Returns account IDs, names, currencies, and connection status.",
   inputSchema: {
     type: "object",
     properties: {
@@ -381,8 +381,8 @@ export async function POST(request) {
 
   if (name === LIST_AD_ACCOUNTS_TOOL.name) {
     try {
-      const { meta, snapchat } = await getAdAccounts(workspaceId);
-      return ok({ workspace_id: workspaceId, meta, snapchat });
+      const { meta, snapchat, tiktok } = await getAdAccounts(workspaceId);
+      return ok({ workspace_id: workspaceId, meta, snapchat, tiktok });
     } catch (e) { return toolError(`Ad accounts unavailable: ${e.message}`); }
   }
 
