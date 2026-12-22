@@ -10,12 +10,15 @@ import {
   getMetaInsightsForWorkspace,
   getPerformanceOverviewForWorkspace,
   getSnapchatChangeHistoryForWorkspace,
-  getSnapchatInsightsForWorkspace
+  getSnapchatInsightsForWorkspace,
+  getTikTokInsightsForWorkspace
 } from "../../../lib/mcpWorkspaceData";
 import { MAX_RANGE_DAYS, parseCustomRange } from "../../../lib/mcpDateRange.mjs";
 import { MAX_DAILY_RANGE_DAYS } from "../../../lib/snapchatDaily.mjs";
 import { ACTION_REPORT_TIMES } from "../../../lib/snapchatApi";
 import { WriteRefused, listSnapchatChanges, proposeSnapchatChange, proposeSnapchatUndo, writeStatus } from "../../../lib/snapchatWrite";
+import { SpecError, closeProposal, createStatus, listCampaignAssets, listCampaignProposals, proposeCampaign } from "../../../lib/campaignWrite";
+import { LIMITS, MAX_ADS, MAX_GROUPS, PLATFORMS } from "../../../lib/campaignSpec.mjs";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -187,6 +190,110 @@ const SNAP_LIST_CHANGES_TOOL = {
   }
 };
 
+const GET_TIKTOK_INSIGHTS_TOOL = {
+  name: "get_tiktok_insights",
+  description: "Live TikTok Ads performance (spend, impressions, clicks, purchases, revenue, ROAS, CPA) by campaign, ad group or ad, for a date preset or a custom since/until range. Purchases use the attribution window set on each ad group. Money is in the account's currency.",
+  annotations: { readOnlyHint: true },
+  inputSchema: {
+    type: "object",
+    properties: {
+      workspace_id: { type: "string", description: "Workspace UUID" },
+      account_id: { type: "string", description: "TikTok advertiser ID from list_ad_accounts" },
+      date_preset: { type: "string", enum: PRESETS },
+      ...RANGE_PROPS,
+      level: { type: "string", enum: ["campaign", "adgroup", "ad"], description: "Aggregation level (default: campaign)" }
+    },
+    required: ["workspace_id", "account_id"],
+    additionalProperties: false
+  }
+};
+const CAMPAIGN_ACCOUNT_PROPS = {
+  workspace_id: { type: "string", description: "Workspace UUID" },
+  platform: { type: "string", enum: PLATFORMS },
+  account_id: { type: "string", description: "Ad account ID from list_ad_accounts" }
+};
+const LIST_CAMPAIGN_ASSETS_TOOL = {
+  name: "list_campaign_assets",
+  description: "What a new campaign can be built from in one ad account: current ads (asset_id, name, headline or text, landing page, ad set, campaign), on Snapchat also uploaded videos without an ad yet (new_video), and audiences. Read-only; use before propose_campaign.",
+  annotations: { readOnlyHint: true },
+  inputSchema: { type: "object", properties: CAMPAIGN_ACCOUNT_PROPS, required: ["workspace_id", "platform", "account_id"], additionalProperties: false }
+};
+const PROPOSE_CAMPAIGN_TOOL = {
+  name: "propose_campaign",
+  description: `PROPOSE one new purchase campaign on Snapchat, Meta or TikTok; it creates NOTHING. The owner approves it on the MetricsFlo page (approve_url) with a PIN that Claude never has; it is then created PAUSED. Up to ${MAX_GROUPS} ad sets with up to ${MAX_ADS} ads each, built from asset_ids of list_campaign_assets. Pixel, country, placements and tracking are copied from the ad set of the first ad in each ad set. ` +
+    PLATFORMS.map((p) => `${p}: daily_budget ${LIMITS[p].budget.join("-")} ${LIMITS[p].currency}, ${LIMITS[p].bid ? `bid ${LIMITS[p].bid.join("-")}, ` : "no bid, "}${LIMITS[p].strategies.join("/")}`).join("; ") +
+    ". Snapchat ads take headline (max 34 characters), Meta headline and text, TikTok text (max 100). url must be a landing page the account already advertises. Give the owner the summary and approve_url. Off unless the owner enabled the account.",
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+  inputSchema: {
+    type: "object",
+    properties: {
+      ...CAMPAIGN_ACCOUNT_PROPS,
+      campaign: {
+        type: "object",
+        properties: {
+          name: { type: "string" },
+          groups: {
+            type: "array", minItems: 1, maxItems: MAX_GROUPS, description: "Ad sets",
+            items: {
+              type: "object",
+              properties: {
+                name: { type: "string" },
+                daily_budget: { type: "number" },
+                bid_strategy: { type: "string", enum: ["TARGET_COST", "LOWEST_COST_WITH_MAX_BID", "LOWEST_COST"] },
+                bid: { type: "number" },
+                audience_ids: { type: "array", items: { type: "string" }, description: "Optional; empty = broad" },
+                exclude_audience_ids: { type: "array", items: { type: "string" } },
+                age_min: { type: "integer", enum: [18, 25, 35, 45, 55], description: "Default 18" },
+                gender: { type: "string", enum: ["MALE", "FEMALE", "ALL"], description: "Default MALE" },
+                ads: {
+                  type: "array", minItems: 1, maxItems: MAX_ADS,
+                  items: {
+                    type: "object",
+                    properties: {
+                      asset_id: { type: "string" },
+                      name: { type: "string", description: "Default: the source ad's or video's name" },
+                      headline: { type: "string" }, text: { type: "string" }, url: { type: "string" }
+                    },
+                    required: ["asset_id"], additionalProperties: false
+                  }
+                }
+              },
+              required: ["name", "daily_budget", "ads"], additionalProperties: false
+            }
+          }
+        },
+        required: ["name", "groups"], additionalProperties: false
+      },
+      reason: { type: "string", description: "Why, shown to the owner on the approval page" }
+    },
+    required: ["workspace_id", "platform", "account_id", "campaign"],
+    additionalProperties: false
+  }
+};
+const LIST_CAMPAIGN_PROPOSALS_TOOL = {
+  name: "list_campaign_proposals",
+  description: "Campaign proposals of this workspace and what happened to each: pending (with approve_url), created, partial, rejected, cancelled, expired, failed or unknown, with the created IDs.",
+  annotations: { readOnlyHint: true },
+  inputSchema: {
+    type: "object",
+    properties: { workspace_id: { type: "string", description: "Workspace UUID" }, limit: { type: "integer", minimum: 1, maximum: 100, description: "Default 20" } },
+    required: ["workspace_id"], additionalProperties: false
+  }
+};
+const CANCEL_CAMPAIGN_PROPOSAL_TOOL = {
+  name: "cancel_campaign_proposal",
+  description: "Withdraw a pending campaign proposal, e.g. before proposing a corrected one. Changes nothing on the ad platforms.",
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+  inputSchema: {
+    type: "object",
+    properties: { workspace_id: { type: "string", description: "Workspace UUID" }, proposal_id: { type: "string" } },
+    required: ["workspace_id", "proposal_id"], additionalProperties: false
+  }
+};
+const CAMPAIGN_TOOLS = [LIST_CAMPAIGN_ASSETS_TOOL, PROPOSE_CAMPAIGN_TOOL, LIST_CAMPAIGN_PROPOSALS_TOOL, CANCEL_CAMPAIGN_PROPOSAL_TOOL];
+// A campaign proposal with Arabic copy is larger than any other call.
+const MAX_BODY = 32768;
+
 function rpc(id, result) { return NextResponse.json({ jsonrpc: "2.0", id, result }, { headers: { "Cache-Control": "no-store", "MCP-Protocol-Version": "2025-03-26" } }); }
 function fail(id, code, message, status = 400, requestUrl = null) {
   const headers = { "Cache-Control": "no-store" };
@@ -216,11 +323,11 @@ export async function GET(request) {
 export async function POST(request) {
   // Bound the request before parsing untrusted JSON.
   const declaredLength = Number(request.headers.get("content-length") || 0);
-  if (declaredLength > 8192) return fail(null, -32600, "Request too large", 413);
+  if (declaredLength > MAX_BODY) return fail(null, -32600, "Request too large", 413);
   let body;
   try {
     const raw = await request.text();
-    if (raw.length > 8192) return fail(null, -32600, "Request too large", 413);
+    if (raw.length > MAX_BODY) return fail(null, -32600, "Request too large", 413);
     body = JSON.parse(raw);
   } catch { return fail(null, -32700, "Invalid JSON"); }
   const id = body && typeof body === "object" && !Array.isArray(body) ? (body.id ?? null) : null;
@@ -264,7 +371,7 @@ export async function POST(request) {
   }
   if (body.method === "notifications/initialized") return new Response(null, { status: 202, headers: { "Cache-Control": "no-store" } });
   if (body.method === "ping") return rpc(id, {});
-  if (body.method === "tools/list") return rpc(id, { tools: [ACCOUNTS_TOOL, FIELDS_TOOL, WORKSPACES_TOOL, TOOL, LIST_AD_ACCOUNTS_TOOL, GET_META_INSIGHTS_TOOL, GET_SNAPCHAT_INSIGHTS_TOOL, GET_SNAPCHAT_CHANGE_HISTORY_TOOL, GET_GA4_OVERVIEW_TOOL, SNAP_LIST_CHANGES_TOOL, SNAP_PROPOSE_CHANGE_TOOL, SNAP_PROPOSE_UNDO_TOOL] });
+  if (body.method === "tools/list") return rpc(id, { tools: [ACCOUNTS_TOOL, FIELDS_TOOL, WORKSPACES_TOOL, TOOL, LIST_AD_ACCOUNTS_TOOL, GET_META_INSIGHTS_TOOL, GET_SNAPCHAT_INSIGHTS_TOOL, GET_SNAPCHAT_CHANGE_HISTORY_TOOL, GET_GA4_OVERVIEW_TOOL, SNAP_LIST_CHANGES_TOOL, SNAP_PROPOSE_CHANGE_TOOL, SNAP_PROPOSE_UNDO_TOOL, GET_TIKTOK_INSIGHTS_TOOL, ...CAMPAIGN_TOOLS] });
   if (body.method !== "tools/call") return fail(id, -32601, "Method not found", 404);
 
   const { name, arguments: args = {} } = body.params || {};
@@ -282,7 +389,12 @@ export async function POST(request) {
     [GET_GA4_OVERVIEW_TOOL.name]: ["workspace_id", "date_preset", "since", "until", "property_id"],
     [SNAP_PROPOSE_CHANGE_TOOL.name]: ["workspace_id", "account_id", "kind", "adsquad_id", "level", "entity_id", "status", "daily_budget", "bid", "bid_strategy", "name", "ad_ids", "reason"],
     [SNAP_PROPOSE_UNDO_TOOL.name]: ["workspace_id", "account_id", "change_id", "reason"],
-    [SNAP_LIST_CHANGES_TOOL.name]: ["workspace_id", "account_id", "status", "limit"]
+    [SNAP_LIST_CHANGES_TOOL.name]: ["workspace_id", "account_id", "status", "limit"],
+    [GET_TIKTOK_INSIGHTS_TOOL.name]: ["workspace_id", "account_id", "date_preset", "since", "until", "level"],
+    [LIST_CAMPAIGN_ASSETS_TOOL.name]: ["workspace_id", "platform", "account_id"],
+    [PROPOSE_CAMPAIGN_TOOL.name]: ["workspace_id", "platform", "account_id", "campaign", "reason"],
+    [LIST_CAMPAIGN_PROPOSALS_TOOL.name]: ["workspace_id", "limit"],
+    [CANCEL_CAMPAIGN_PROPOSAL_TOOL.name]: ["workspace_id", "proposal_id"]
   };
   const allowedArgs = TOOL_ARGS[name];
   if (!allowedArgs) return fail(id, -32602, "Unknown tool");
@@ -377,6 +489,52 @@ export async function POST(request) {
       if (e instanceof WriteRefused) return toolError(e.message);
       return toolError(`Snapchat change tool failed: ${e.message}`);
     }
+  }
+
+  if (CAMPAIGN_TOOLS.some((tool) => tool.name === name)) {
+    const origin = (process.env.METRICSFLO_PUBLIC_ORIGIN || "https://www.metricsflo.com").replace(/\/+$/, "");
+    try {
+      if (name === LIST_CAMPAIGN_PROPOSALS_TOOL.name) {
+        const limit = args.limit === undefined ? 20 : Number(args.limit);
+        if (!Number.isInteger(limit) || limit < 1 || limit > 100) return fail(id, -32602, "limit must be 1-100");
+        const blocked = createStatus();
+        return ok({ success: true, creation_enabled: !blocked, ...(blocked ? { blocked_reason: blocked } : {}), proposals: await listCampaignProposals({ workspaceId, limit, origin }) });
+      }
+      if (name === CANCEL_CAMPAIGN_PROPOSAL_TOOL.name) {
+        const proposalId = typeof args.proposal_id === "string" ? args.proposal_id.trim() : "";
+        if (!/^[0-9a-f-]{36}$/i.test(proposalId)) return fail(id, -32602, "Invalid proposal_id");
+        return ok(await closeProposal({ workspaceId, id: proposalId, status: "cancelled" }));
+      }
+      const { platform } = args;
+      if (!PLATFORMS.includes(platform)) return fail(id, -32602, `platform must be one of ${PLATFORMS.join(", ")}`);
+      const accountId = typeof args.account_id === "string" ? args.account_id.trim() : "";
+      const account = (await getAdAccounts(workspaceId))[platform].accounts.find((a) => a.id === accountId);
+      if (!account) return toolError(`${platform} account ${accountId} is not connected to this workspace. Use list_ad_accounts to see valid IDs.`);
+      if (name === LIST_CAMPAIGN_ASSETS_TOOL.name) {
+        const blocked = createStatus(platform, accountId);
+        return ok({
+          success: true, platform, account_id: accountId, account_name: account.name, limits: LIMITS[platform],
+          creation_enabled: !blocked, ...(blocked ? { blocked_reason: blocked } : {}), ...(await listCampaignAssets({ workspaceId, platform, accountId }))
+        });
+      }
+      return ok(await proposeCampaign({ workspaceId, platform, account, campaign: args.campaign, reason: args.reason, origin }));
+    } catch (e) {
+      return toolError(e instanceof SpecError ? e.message : `Campaign tool failed: ${e.message}`);
+    }
+  }
+
+  if (name === GET_TIKTOK_INSIGHTS_TOOL.name) {
+    const accountId = typeof args.account_id === "string" ? args.account_id.trim() : "";
+    const level = args.level ?? "campaign";
+    if (!/^\d{8,30}$/.test(accountId)) return fail(id, -32602, "Invalid account_id");
+    if (!["campaign", "adgroup", "ad"].includes(level)) return fail(id, -32602, "Invalid level");
+    try {
+      const { tiktok } = await getAdAccounts(workspaceId, { discoverLive: false });
+      const account = tiktok.accounts.find((a) => a.id === accountId);
+      if (!account) return toolError(`TikTok account ${accountId} is not connected to this workspace. Use list_ad_accounts to see valid IDs.`);
+      const result = await getTikTokInsightsForWorkspace({ workspaceId, accountId, datePreset, level, range });
+      return ok({ platform: "tiktok", account_id: accountId, account_name: account.name, ...period, level, currency: account.currency || null, ...result });
+    } catch (e) { return toolError(`TikTok insights unavailable: ${e.message}`); }
   }
 
   if (name === LIST_AD_ACCOUNTS_TOOL.name) {
