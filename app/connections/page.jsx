@@ -8,7 +8,6 @@ import { getSetting, saveSetting, removeSetting } from "../../lib/storage";
 
 const COMING_SOON = [
   { name: "Google Ads",  iconBg: "#4285F4", desc: "Search, Performance Max, YouTube",  platform: "google-ads" },
-  { name: "TikTok Ads",  iconBg: "#010101", desc: "Campaigns, ad groups, creatives",   platform: "tiktok"     },
   { name: "Shopify",     iconBg: "#96BF48", desc: "Revenue, orders, products",          platform: "shopify"    },
 ];
 
@@ -74,16 +73,23 @@ function ConnectionsPageInner() {
   const [snapConnected,   setSnapConnected]   = useState(false);
   const [snapAccount,     setSnapAccount]     = useState("");
   const [snapStatus,      setSnapStatus]      = useState("");
+  const [tiktokConnected, setTiktokConnected] = useState(false);
+  const [tiktokAccount,   setTiktokAccount]   = useState("");
+  const [tiktokStatus,    setTiktokStatus]    = useState("");
 
   useEffect(() => {
     // Show success/error from OAuth callback URL params
     const snapError   = searchParams.get("snapchat_error");
     const snapSuccess = searchParams.get("snapchat");
+    const tiktokError = searchParams.get("tiktok_error");
+    const tiktokSuccess = searchParams.get("tiktok");
     if (snapError) {
       setSnapStatus("error:" + snapError);
     } else if (snapSuccess === "connected") {
       setSnapStatus("success:Connected successfully");
     }
+    if (tiktokError) setTiktokStatus("error:" + tiktokError);
+    else if (tiktokSuccess === "connected") setTiktokStatus("success:Connected successfully");
     loadConnectionStatus();
   }, []);
 
@@ -113,6 +119,8 @@ function ConnectionsPageInner() {
       setSallaConnected(Boolean(providers.salla?.connected));
       setSnapConnected(Boolean(providers.snapchat?.connected));
       setSnapAccount(providers.snapchat?.account_name || "");
+      setTiktokConnected(Boolean(providers.tiktok?.connected));
+      setTiktokAccount(providers.tiktok?.account_name || "");
     } catch (e) {
       setMetaConnected(false);
       setMetaStatus(e.message || "Not connected");
@@ -121,6 +129,8 @@ function ConnectionsPageInner() {
       setSallaConnected(false);
       setSnapConnected(false);
       setSnapAccount("");
+      setTiktokConnected(false);
+      setTiktokAccount("");
     } finally {
       setMetaLoading(false);
     }
@@ -474,6 +484,42 @@ function ConnectionsPageInner() {
             {snapStatus.startsWith("error:")
               ? <><AlertTriangle size={13} style={{ verticalAlign:"middle" }} /> {snapStatus.slice(6)}</>
               : <><CheckCircle2 size={13} style={{ verticalAlign:"middle" }} /> {snapStatus.slice(8)}</>}
+          </div>
+        )}
+      </div>
+
+      {/* ── TikTok Ads ── */}
+      <div style={{ marginBottom: 24 }}>
+        <div className={`platform-card${tiktokConnected ? " connected" : ""}`} style={{
+          background: "var(--card)",
+          border: tiktokConnected ? "1px solid rgba(37,244,238,0.3)" : "1px solid var(--border)",
+          borderRadius: "var(--radius-xl)", overflow: "hidden"
+        }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "22px 24px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+              <div style={{ width: 44, height: 44, borderRadius: 12, background: "#010101", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 0 16px rgba(37,244,238,0.18)" }}>
+                <TikTokIcon />
+              </div>
+              <div>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <h2 style={{ fontFamily: "'Space Grotesk',sans-serif", fontSize: 17, fontWeight: 700, color: "var(--text)" }}>TikTok Ads</h2>
+                  <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: 999, background: tiktokConnected ? "rgba(6,214,160,0.1)" : "rgba(244,63,94,0.1)", border: tiktokConnected ? "1px solid rgba(6,214,160,0.25)" : "1px solid rgba(244,63,94,0.25)", color: tiktokConnected ? "var(--accent)" : "var(--red)" }}>
+                    {tiktokConnected ? <><CheckCircle2 size={10} style={{ verticalAlign:"middle" }} /> Connected</> : <><Circle size={10} style={{ verticalAlign:"middle" }} /> Not Connected</>}
+                  </span>
+                </div>
+                <p style={{ color: "var(--muted)", fontSize: 13, marginTop: 2 }}>
+                  {tiktokConnected && tiktokAccount ? `Active: ${tiktokAccount}` : "Campaigns, ad groups, ads, audiences, creatives and reporting"}
+                </p>
+              </div>
+            </div>
+            <a href="/api/tiktok/auth" style={{ background: "linear-gradient(135deg, #25F4EE, #FE2C55)", color: "#fff", padding: "10px 18px", borderRadius: "var(--radius-md)", fontWeight: 700, fontSize: 13, textDecoration: "none", whiteSpace: "nowrap" }}>
+              {tiktokConnected ? "Reconnect" : "Connect TikTok"}
+            </a>
+          </div>
+        </div>
+        {tiktokStatus && (
+          <div style={{ marginTop: 10, padding: "10px 16px", borderRadius: "var(--radius-md)", fontSize: 13, fontWeight: 500, background: tiktokStatus.startsWith("error:") ? "rgba(239,68,68,0.08)" : "rgba(6,214,160,0.08)", border: tiktokStatus.startsWith("error:") ? "1px solid rgba(239,68,68,0.3)" : "1px solid rgba(6,214,160,0.3)", color: tiktokStatus.startsWith("error:") ? "#f87171" : "#06d6a0" }}>
+            {tiktokStatus.startsWith("error:") ? <><AlertTriangle size={13} style={{ verticalAlign:"middle" }} /> {tiktokStatus.slice(6)}</> : <><CheckCircle2 size={13} style={{ verticalAlign:"middle" }} /> {tiktokStatus.slice(8)}</>}
           </div>
         )}
       </div>
