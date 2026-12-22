@@ -10,6 +10,7 @@ import {
   BarChart2,
   ShoppingBag,
   Ghost,
+  Music2,
   Layers,
   Building2,
   Plug,
@@ -88,6 +89,11 @@ const channels = [
     labelKey: "navigation.snapchat",
     href: "/snapchat",
     Icon: Ghost,
+  },
+  {
+    labelKey: "navigation.tiktok",
+    href: "/tiktok",
+    Icon: Music2,
   },
   {
     labelKey: "navigation.shopify",
