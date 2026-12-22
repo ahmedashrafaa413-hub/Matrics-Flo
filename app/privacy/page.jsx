@@ -37,7 +37,7 @@ export default function PrivacyPage() {
         <p>Connected credentials are encrypted. Data access is scoped to the user&apos;s active workspace and authorized accounts. We apply access controls and do not sell connected advertising data. We do not share it with unauthorized third parties.</p>
 
         <h2>Retention and deletion</h2>
-        <p>We retain data only as needed to provide the service, meet legal obligations, resolve disputes, and protect the platform. Users may disconnect a provider to stop future API access. Requests to delete an account or connected data can be submitted through the authenticated MetricsFlo workspace.</p>
+        <p>We retain data only as needed to provide the service, meet legal obligations, resolve disputes, and protect the platform. Users may disconnect a provider to stop future API access. Requests to delete an account or connected data can be submitted by email to our privacy contact. We will verify the requester&apos;s authority before deleting workspace or connected-platform data.</p>
 
         <h2>User choices</h2>
         <p>Users can review connected accounts, revoke provider authorization, disconnect integrations, and stop future collection. Revoking access on TikTok or another provider also prevents MetricsFlo from making new API requests with that authorization.</p>
@@ -49,7 +49,7 @@ export default function PrivacyPage() {
         <p>We may update this policy as the platform evolves. The effective date above will be updated when material changes are published.</p>
 
         <h2>Contact</h2>
-        <p>Privacy and data requests may be submitted through the support channel available inside the MetricsFlo platform.</p>
+        <p>For privacy questions, access requests, or deletion requests, email <a href="mailto:ahmed.ashraf.aa413@gmail.com">ahmed.ashraf.aa413@gmail.com</a>.</p>
       </article>
     </div>
   );
