@@ -134,7 +134,7 @@ const GET_GA4_OVERVIEW_TOOL = {
 
 const SNAP_PROPOSE_CHANGE_TOOL = {
   name: "snap_propose_change",
-  description: "PROPOSE one Snapchat change; it does NOT change anything. The owner approves it on the MetricsFlo approval page with a PIN that Claude never has, and only then it runs. kinds: adsquad_budget (adsquad_id, daily_budget), adsquad_bid (adsquad_id, bid, optional bid_strategy TARGET_COST or LOWEST_COST_WITH_MAX_BID), status (level campaign/adsquad/ad, entity_id, status ACTIVE or PAUSED), duplicate_adsquad (adsquad_id, name, daily_budget 40-60, bid, optional bid_strategy, optional ad_ids up to 4; the copy and its ads are created PAUSED). Money is in account currency (USD for REAL FIETNES). Hard caps and Ahmed's rules (no Auto Bid, max 4 ads per ad squad, budget/bid raise limits per step and per 24h) refuse anything outside them. The answer includes recent_changes (last 72h edits from Snapchat change history) and approve_url: give the owner the summary, warnings and approve_url. Off unless the owner enabled writes for the account.",
+  description: "PROPOSE one Snapchat change; it does NOT change anything. The owner approves it on the MetricsFlo approval page with a PIN that Claude never has, and only then it runs. kinds: adsquad_budget (adsquad_id, daily_budget), adsquad_bid (adsquad_id, bid, optional bid_strategy TARGET_COST or LOWEST_COST_WITH_MAX_BID), status (level campaign/adsquad/ad, entity_id, status ACTIVE or PAUSED), duplicate_adsquad (adsquad_id, name, daily_budget 40-60, bid, optional bid_strategy, optional ad_ids up to 4; the copy and its ads are created PAUSED, unless start_date is given: then approving also schedules it to start on that day). Money is in account currency (USD for REAL FIETNES). Hard caps and Ahmed's rules (no Auto Bid, max 4 ads per ad squad, budget/bid raise limits per step and per 24h) refuse anything outside them. The answer includes recent_changes (last 72h edits from Snapchat change history) and approve_url: give the owner the summary, warnings and approve_url. Off unless the owner enabled writes for the account.",
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
   inputSchema: {
     type: "object",
@@ -150,6 +150,7 @@ const SNAP_PROPOSE_CHANGE_TOOL = {
       bid: { type: "number", description: "Bid / target cost in account currency (adsquad_bid, duplicate_adsquad)" },
       bid_strategy: { type: "string", enum: ["TARGET_COST", "LOWEST_COST_WITH_MAX_BID"], description: "Optional; default keeps the current one" },
       name: { type: "string", description: "duplicate_adsquad: name of the new ad squad (put the real bid in the name)" },
+      start_date: { type: "string", description: "duplicate_adsquad, optional: YYYY-MM-DD, tomorrow or later. The approved copy is turned on and starts by itself at 00:00 Riyadh that day. Leave out to create it PAUSED." },
       ad_ids: { type: "array", items: { type: "string" }, description: "duplicate_adsquad: ads to copy (max 4). Default: the source's active ads." },
       reason: { type: "string", description: "Why: the evidence (7/1 ROAS, CPA, spend vs budget) shown to the owner on the approval page" }
     },

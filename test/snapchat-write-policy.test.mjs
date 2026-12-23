@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { pbkdf2Sync } from "node:crypto";
 import {
   adCopy, adsquadCopy, checkActivation, checkAddedBudget24h, checkBidChange, checkBudgetChange,
-  checkDuplicate, forUpdate, parseAmount, readWritePolicy, sameState, undoArgs, writeBlockReason
+  checkDuplicate, forUpdate, parseAmount, parseStartDate, readWritePolicy, sameState, undoArgs, writeBlockReason
 } from "../lib/snapchatWritePolicy.mjs";
 import { verifyApprovalPin } from "../lib/snapchatApprovalPin.mjs";
 
@@ -81,6 +81,32 @@ test("copies are created PAUSED with the chosen budget and bid", () => {
   const ad = adCopy({ id: "a1", ad_squad_id: "s1", creative_id: "cr", name: "ad", status: "ACTIVE", review_status: "APPROVED", render_type: "STATIC" }, { adSquadId: "s2" });
   assert.deepEqual(ad, { ad_squad_id: "s2", creative_id: "cr", name: "ad", status: "PAUSED", render_type: "STATIC" });
   assert.equal(forUpdate({ bid_strategy: "AUTO_BID", bid_micro: 5, updated_at: 1 }).bid_micro, undefined);
+});
+
+test("copies always carry a placement, because Snapchat never returns the source's", () => {
+  const opts = { name: "dup", dailyBudget: 50, bid: 16, bidStrategy: "TARGET_COST", now: noon };
+  const c = adsquadCopy({ id: "s1", placement: "UNSUPPORTED" }, opts);
+  assert.deepEqual(c.placement_v2, { config: "AUTOMATIC" });
+  assert.equal("placement" in c, false);
+  const own = { config: "CUSTOM", platforms: ["SNAPCHAT"], snapchat_positions: ["INTERSTITIAL_USER"] };
+  assert.deepEqual(adsquadCopy({ id: "s1", placement_v2: own }, opts).placement_v2, own);
+  const base = { bid: 16, bidStrategy: "TARGET_COST", dailyBudget: 50, adIds: ["a"], sourceAdIds: ["a"] };
+  assert.match(checkDuplicate(policy, base).warnings.join(), /automatic placements/);
+  assert.doesNotMatch(checkDuplicate(policy, { ...base, placementKnown: true }).warnings.join(), /automatic placements/);
+});
+
+test("a scheduled copy starts at midnight Riyadh, counts its budget and says so", () => {
+  const start = parseStartDate("2026-12-13", noon);
+  assert.equal(start.toISOString(), "2026-12-12T21:00:00.000Z");
+  assert.equal(parseStartDate(undefined, noon), null);
+  for (const bad of ["2026-12-12", "2026-12-11", "2027-02-30", "13/12/2026", "2027-01-30"]) assert.throws(() => parseStartDate(bad, noon), /start_date/);
+  const c = adsquadCopy({ id: "s1", end_time: "2026-12-12T20:00:00Z" }, { name: "13 Dec", dailyBudget: 60, bid: 16, bidStrategy: "TARGET_COST", startAt: start, now: noon });
+  assert.equal(c.start_time, "2026-12-12T21:00:00.000Z"); assert.equal(c.status, "PAUSED"); assert.equal(c.end_time, undefined);
+  const base = { bid: 16, bidStrategy: "TARGET_COST", dailyBudget: 60, adIds: ["a"], sourceAdIds: ["a"] };
+  const on = checkDuplicate(policy, { ...base, startDate: "2026-12-13" });
+  assert.equal(on.added_daily_budget, 60); assert.match(on.warnings.join(), /turns the copy on/); assert.doesNotMatch(on.warnings.join(), /created PAUSED/);
+  assert.equal(checkDuplicate(policy, base).added_daily_budget, 0);
+  assert.equal(adCopy({ id: "a" }, { adSquadId: "s2", status: "ACTIVE" }).status, "ACTIVE");
 });
 
 test("stale check and undo", () => {

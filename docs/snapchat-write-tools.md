@@ -23,6 +23,14 @@ MetricsFlo owner approves the proposal on `/snap-approvals` with the approval PI
   duplicate is paused, never deleted). Writes are never retried; a transport
   failure is recorded as `unknown`.
 
+## Duplicates
+
+- Snapchat never returns `placement_v2` on reads but requires it on create, so a
+  copy uses automatic placements and the approval page says so.
+- Without `start_date` the copy and its ads are created PAUSED. With `start_date`
+  (tomorrow or later) one approval creates it, then turns it on last, starting at
+  00:00 Riyadh that day; its daily budget counts toward the 24-hour cap.
+
 ## Tools
 | Tool | What it does |
 |---|---|
