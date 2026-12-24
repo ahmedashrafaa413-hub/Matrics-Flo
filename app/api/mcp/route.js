@@ -388,7 +388,7 @@ export async function POST(request) {
     [GET_SNAPCHAT_INSIGHTS_TOOL.name]: ["workspace_id", "account_id", "date_preset", "since", "until", "level", "campaign_id", "adsquad_id", "daily", "action_report_time"],
     [GET_SNAPCHAT_CHANGE_HISTORY_TOOL.name]: ["workspace_id", "account_id", "date_preset", "since", "until", "level", "campaign_id", "entity_id", "categories"],
     [GET_GA4_OVERVIEW_TOOL.name]: ["workspace_id", "date_preset", "since", "until", "property_id"],
-    [SNAP_PROPOSE_CHANGE_TOOL.name]: ["workspace_id", "account_id", "kind", "adsquad_id", "level", "entity_id", "status", "daily_budget", "bid", "bid_strategy", "name", "ad_ids", "reason"],
+    [SNAP_PROPOSE_CHANGE_TOOL.name]: ["workspace_id", "account_id", "kind", "adsquad_id", "level", "entity_id", "status", "daily_budget", "bid", "bid_strategy", "name", "ad_ids", "start_date", "reason"],
     [SNAP_PROPOSE_UNDO_TOOL.name]: ["workspace_id", "account_id", "change_id", "reason"],
     [SNAP_LIST_CHANGES_TOOL.name]: ["workspace_id", "account_id", "status", "limit"],
     [GET_TIKTOK_INSIGHTS_TOOL.name]: ["workspace_id", "account_id", "date_preset", "since", "until", "level"],
