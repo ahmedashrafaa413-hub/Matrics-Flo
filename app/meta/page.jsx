@@ -130,13 +130,13 @@ function StatusDot({ effectiveStatus }) {
   if (!effectiveStatus) return <span style={{ color:"var(--muted-2)", fontSize:11 }}>—</span>;
   const st = effectiveStatus.toUpperCase();
   const cfg =
-    st==="ACTIVE"          ? { color:"#06d6a0", label:"Active"       } :
+    st==="ACTIVE"          ? { color:"var(--green)", label:"Active"       } :
     st==="PAUSED"          ? { color:"#f59e0b", label:"Paused"       } :
     st==="CAMPAIGN_PAUSED" ? { color:"#f59e0b", label:"Camp. Paused" } :
     st==="ADSET_PAUSED"    ? { color:"#f59e0b", label:"Set Paused"   } :
-    st==="ARCHIVED"        ? { color:"#6b7ba4", label:"Archived"     } :
-    st==="DISAPPROVED"     ? { color:"#f43f5e", label:"Disapproved"  } :
-                             { color:"#6b7ba4", label:effectiveStatus };
+    st==="ARCHIVED"        ? { color:"var(--muted)", label:"Archived"     } :
+    st==="DISAPPROVED"     ? { color:"var(--red)", label:"Disapproved"  } :
+                             { color:"var(--muted)", label:effectiveStatus };
   return (
     <span style={{ display:"inline-flex", alignItems:"center", gap:5, padding:"3px 8px", borderRadius:999, fontSize:11, fontWeight:700, color:cfg.color, background:`${cfg.color}12`, border:`1px solid ${cfg.color}25`, whiteSpace:"nowrap" }}>
       <span style={{ width:5, height:5, borderRadius:"50%", background:cfg.color, flexShrink:0, boxShadow:st==="ACTIVE"?`0 0 5px ${cfg.color}`:"none" }} />
@@ -149,8 +149,8 @@ function SignalBadge({ row }) {
   const ctr=Number(row.ctr||0), cpm=Number(row.cpm||0), roas=Number(row.roas||0);
   const cfg =
     (roas>=3 && ctr>=1.5) ? { label:"Winner 🏆", color:"#f59e0b", bg:"rgba(245,158,11,0.1)" } :
-    (roas>=2 || ctr>=1)   ? { label:"Scale ↑",  color:"#06d6a0", bg:"rgba(6,214,160,0.1)"  } :
-    (ctr<0.5 || cpm>15)   ? { label:"Kill ✕",   color:"#f43f5e", bg:"rgba(244,63,94,0.1)"  } :
+    (roas>=2 || ctr>=1)   ? { label:"Scale ↑",  color:"var(--green)", bg:"rgba(6,214,160,0.1)"  } :
+    (ctr<0.5 || cpm>15)   ? { label:"Kill ✕",   color:"var(--red)", bg:"rgba(244,63,94,0.1)"  } :
                              { label:"Watch",    color:"#f59e0b", bg:"rgba(245,158,11,0.08)" };
   return <span style={{ padding:"3px 9px", borderRadius:999, fontSize:11, fontWeight:700, color:cfg.color, background:cfg.bg, border:`1px solid ${cfg.color}25`, whiteSpace:"nowrap" }}>{cfg.label}</span>;
 }
@@ -166,7 +166,7 @@ function KPICard({ label, value, delta, color, Icon }) {
       </div>
       <strong style={{ color:"var(--text)", fontFamily:"'Space Grotesk',sans-serif", fontSize:24 }}>{value}</strong>
       {delta !== null && delta !== undefined && (
-        <div style={{ fontSize:11, marginTop:5, display:"flex", alignItems:"center", gap:3, color: isUp ? "#06d6a0" : "#f43f5e" }}>
+        <div style={{ fontSize:11, marginTop:5, display:"flex", alignItems:"center", gap:3, color: isUp ? "var(--green)" : "var(--red)" }}>
           {isUp ? <TrendingUp size={10} /> : <TrendingDown size={10} />} {Math.abs(delta).toFixed(1)}% vs prev
         </div>
       )}
@@ -475,10 +475,10 @@ export default function MetaPage() {
           <SectionLabel Icon={BarChart2} title="Overview" />
           <div className="dash-kpi-grid">
             <KPICard label="Spend (SAR)"     value={campLoading?"—":fmt.money(totals.spend, metaCurrency)}          color="#6366f1" Icon={Wallet} />
-            <KPICard label="Revenue (SAR)"   value={campLoading?"—":fmt.money(totals.purchase_value, metaCurrency)} color="#06d6a0" Icon={TrendingUp} />
-            <KPICard label="ROAS"      value={campLoading?"—":fmt.x(totals.roas)}               color="#06d6a0" Icon={TrendingUp} />
+            <KPICard label="Revenue (SAR)"   value={campLoading?"—":fmt.money(totals.purchase_value, metaCurrency)} color="var(--green)" Icon={TrendingUp} />
+            <KPICard label="ROAS"      value={campLoading?"—":fmt.x(totals.roas)}               color="var(--green)" Icon={TrendingUp} />
             <KPICard label="Purchases" value={campLoading?"—":fmt.number(totals.purchases)}     color="#f59e0b" Icon={ShoppingCart} />
-            <KPICard label="CPA (SAR)"       value={campLoading?"—":fmt.money(totals.cpa, metaCurrency)}            color="#f43f5e" Icon={Target} />
+            <KPICard label="CPA (SAR)"       value={campLoading?"—":fmt.money(totals.cpa, metaCurrency)}            color="var(--red)" Icon={Target} />
             <KPICard label="CTR"       value={campLoading?"—":fmt.percent(totals.ctr)}          color="#8b5cf6" Icon={BarChart2} />
           </div>
 
@@ -508,7 +508,7 @@ export default function MetaPage() {
                     <XAxis dataKey="name" stroke="var(--muted)" fontSize={10} tickLine={false} axisLine={false} />
                     <YAxis stroke="var(--muted)" fontSize={10} tickLine={false} axisLine={false} />
                     <Tooltip content={<ChartTip />} cursor={{ fill:"rgba(99,102,241,0.04)" }} />
-                    <Bar dataKey="revenue" name="Revenue (SAR)" fill="#06d6a0" radius={[5,5,0,0]} />
+                    <Bar dataKey="revenue" name="Revenue (SAR)" fill="var(--green)" radius={[5,5,0,0]} />
                     <Bar dataKey="spend"   name="Spend (SAR)"   fill="#6366f1" radius={[5,5,0,0]} />
                   </BarChart>
                 </ResponsiveContainer>}
@@ -559,7 +559,7 @@ export default function MetaPage() {
               <div style={{ display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:10 }}>
                 {rankedAds.slice(0,4).map((row,i)=>{
                   const s=row._scoring;
-                  const bc=s.score>=75?"#f59e0b":s.score>=55?"#06d6a0":s.score>=35?"#6366f1":"#f43f5e";
+                  const bc=s.score>=75?"#f59e0b":s.score>=55?"var(--green)":s.score>=35?"#6366f1":"var(--red)";
                   return (
                     <div key={i} style={{ background:"var(--card)", border:"1px solid var(--border)", borderRadius:"var(--radius-lg)", padding:12, display:"flex", flexDirection:"column", gap:8 }}>
                       <div style={{ height:44, background:"var(--glass)", borderRadius:"var(--radius-md)", display:"flex", alignItems:"center", justifyContent:"center", fontSize:18, color:"var(--muted-2)" }}>🖼</div>
@@ -662,9 +662,9 @@ export default function MetaPage() {
               <div style={{ display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:12 }}>
                 {[
                   { label:"Winners 🏆", count:adsSummary.winners.length,  color:"#f59e0b" },
-                  { label:"Scale ↑",    count:adsSummary.scalable.length, color:"#06d6a0" },
+                  { label:"Scale ↑",    count:adsSummary.scalable.length, color:"var(--green)" },
                   { label:"Test 🧪",    count:adsSummary.tests.length,    color:"#6366f1" },
-                  { label:"Kill ✕",     count:adsSummary.kills.length,    color:"#f43f5e" },
+                  { label:"Kill ✕",     count:adsSummary.kills.length,    color:"var(--red)" },
                 ].map(item=>(
                   <div key={item.label} style={{ background:`${item.color}10`, border:`1px solid ${item.color}25`, borderRadius:"var(--radius-lg)", padding:"14px 16px" }}>
                     <div style={{ fontSize:11, fontWeight:700, color:item.color, textTransform:"uppercase", letterSpacing:"0.8px", marginBottom:6 }}>{item.label}</div>
@@ -675,7 +675,7 @@ export default function MetaPage() {
               <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
                 {filteredAds.map((row,i)=>{
                   const s=row._scoring;
-                  const bc=s.score>=75?"#f59e0b":s.score>=55?"#06d6a0":s.score>=35?"#6366f1":"#f43f5e";
+                  const bc=s.score>=75?"#f59e0b":s.score>=55?"var(--green)":s.score>=35?"#6366f1":"var(--red)";
                   return (
                     <div key={i} style={{ background:"var(--card)", border:"1px solid var(--border)", borderRadius:"var(--radius-xl)", padding:"14px 18px", display:"grid", gridTemplateColumns:"2fr 90px 70px 80px 80px 70px 70px 110px", gap:12, alignItems:"center" }}>
                       <div style={{ minWidth:0 }}>
@@ -745,11 +745,11 @@ export default function MetaPage() {
                   {[
                     { label:"Total Spend",    val:fmt.money(totalSpend, metaCurrency),       color:"#6366f1" },
                     { label:"Purchases",      val:fmt.number(totalPur),        color:"#f59e0b" },
-                    { label:"Revenue",        val:fmt.money(totalRev, metaCurrency),         color:"#06d6a0" },
-                    { label:"Avg ROAS",       val:fmt.x(avgROAS),              color:"#06d6a0" },
-                    { label:"Avg CPA",        val:fmt.money(avgCPA, metaCurrency),           color:"#f43f5e" },
+                    { label:"Revenue",        val:fmt.money(totalRev, metaCurrency),         color:"var(--green)" },
+                    { label:"Avg ROAS",       val:fmt.x(avgROAS),              color:"var(--green)" },
+                    { label:"Avg CPA",        val:fmt.money(avgCPA, metaCurrency),           color:"var(--red)" },
                     { label:"Winners 🏆",     val:winnersCount,                color:"#f59e0b" },
-                    { label:"Problems 🔴",    val:problemsCount,               color:"#f43f5e" },
+                    { label:"Problems 🔴",    val:problemsCount,               color:"var(--red)" },
                   ].map(k=>(
                     <div key={k.label} className="dash-kpi-card" style={{ padding:"14px 16px" }}>
                       <div style={{ position:"absolute", top:0, left:0, right:0, height:2, background:k.color, borderRadius:"20px 20px 0 0" }} />
@@ -764,7 +764,7 @@ export default function MetaPage() {
                   {[
                     { key:"all",        label:`All (${diagnosed.length})`,                              color:"var(--muted)"  },
                     { key:"winners",    label:`🏆 Winners (${winnersCount})`,                            color:"#f59e0b"       },
-                    { key:"problems",   label:`🔴 Problems (${problemsCount})`,                          color:"#f43f5e"       },
+                    { key:"problems",   label:`🔴 Problems (${problemsCount})`,                          color:"var(--red)"       },
                     { key:"fatigue",    label:`🔁 Fatigue (${diagnosed.filter(r=>r._diag.label==="Creative Fatigue").length})`, color:"#f59e0b" },
                     { key:"no_purchase",label:`💸 No Purchase (${diagnosed.filter(r=>Number(r.purchases||0)===0).length})`, color:"#6366f1" },
                   ].map(f=>(
@@ -782,7 +782,7 @@ export default function MetaPage() {
 
                     const sevColor =
                       diag.severity==="success" ? "#f59e0b" :
-                      diag.severity==="high"    ? "#f43f5e" :
+                      diag.severity==="high"    ? "var(--red)" :
                       diag.severity==="medium"  ? "#f59e0b" : "var(--muted)";
                     const sevBg =
                       diag.severity==="success" ? "rgba(245,158,11,0.1)" :
