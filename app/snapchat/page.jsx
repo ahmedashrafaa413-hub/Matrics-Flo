@@ -522,7 +522,7 @@ export default function SnapchatPage() {
   const [accountId, setAccountId] = useState("");
   const [datePreset, setDatePreset] = useState("today");
   const [swipeWindow, setSwipeWindow] = useState(() =>
-    getSetting("snapchat_swipe_window", "28_DAY")
+    getSetting("snapchat_swipe_window", "7_DAY")
   );
   const [viewWindow, setViewWindow] = useState(() =>
     getSetting("snapchat_view_window", "1_DAY")
