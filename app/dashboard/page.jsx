@@ -1,8 +1,2 @@
-"use client";
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
-export default function Redirect() {
-  const router = useRouter();
-  useEffect(() => { router.replace("/meta"); }, []);
-  return null;
-}
+import { redirect } from "next/navigation";
+export default function Dashboard() { redirect("/performance-overview"); }
