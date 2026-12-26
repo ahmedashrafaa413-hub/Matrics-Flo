@@ -383,7 +383,7 @@ export async function POST(request) {
     [FIELDS_TOOL.name]: ["platform"],
     [ACCOUNTS_TOOL.name]: [],
     [WORKSPACES_TOOL.name]: [],
-    [TOOL.name]: ["workspace_id", "date_preset", "since", "until", "snapchat_account_id", "meta_account_id"],
+    [TOOL.name]: ["workspace_id", "date_preset", "since", "until", "snapchat_account_id", "meta_account_id", "tiktok_account_id"],
     [LIST_AD_ACCOUNTS_TOOL.name]: ["workspace_id"],
     [GET_META_INSIGHTS_TOOL.name]: ["workspace_id", "account_id", "date_preset", "since", "until", "level"],
     [GET_SNAPCHAT_INSIGHTS_TOOL.name]: ["workspace_id", "account_id", "date_preset", "since", "until", "level", "campaign_id", "adsquad_id", "daily", "action_report_time"],
@@ -768,7 +768,7 @@ export async function POST(request) {
       tiktokAccountId: clean(args.tiktok_account_id)
     });
     const text = JSON.stringify(overview);
-    if (text.length > 512000) return toolError("Overview too large; pass meta_account_id or snapchat_account_id to narrow it");
+    if (text.length > 512000) return toolError("Overview too large; pass meta_account_id, snapchat_account_id or tiktok_account_id to narrow it");
     return rpc(id, { content: [{ type: "text", text }] });
   } catch (e) {
     return toolError(`Performance overview unavailable: ${e.message}`);
