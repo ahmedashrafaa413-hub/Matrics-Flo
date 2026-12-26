@@ -11,6 +11,7 @@ export default function WorkspaceSwitcher() {
   const [newName,     setNewName]     = useState("");
   const [newClient,   setNewClient]   = useState("");
   const [creating,    setCreating]    = useState(false);
+  const [switchError, setSwitchError] = useState("");
   const [switching,   setSwitching]   = useState(false);
   const ref = useRef(null);
   const router = useRouter();
@@ -38,18 +39,21 @@ export default function WorkspaceSwitcher() {
 
   async function switchTo(ws) {
     if (ws.id === active?.id) { setOpen(false); return; }
+    setSwitchError("");
     setSwitching(true);
     try {
-      await fetch("/api/workspaces/switch", {
+      const response = await fetch("/api/workspaces/switch", {
         method:  "POST",
         headers: { "Content-Type": "application/json" },
         body:    JSON.stringify({ workspace_id: ws.id })
       });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error("Workspace switch failed. Please retry.");
       setActive(ws);
       setWorkspaces(prev => prev.map(w => ({ ...w, is_active: w.id === ws.id })));
       setOpen(false);
-      router.refresh();
-    } catch {}
+      window.location.reload();
+    } catch (error) { setSwitchError(error.message || "Workspace switch failed"); }
     finally { setSwitching(false); }
   }
 
@@ -84,6 +88,7 @@ export default function WorkspaceSwitcher() {
 
   return (
     <div ref={ref} style={{ padding: "0 12px 12px", position: "relative" }}>
+      {switchError && <p role="alert" style={{fontSize:12,color:"var(--text)"}}>{switchError}</p>}
       {/* Trigger */}
       <button
         onClick={() => setOpen(o => !o)}
