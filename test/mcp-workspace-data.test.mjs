@@ -10,7 +10,7 @@ import {
 } from "../lib/mcpConnections.mjs";
 import { enrichMetaRow, fetchMetaInsights, summarizeMetaRows } from "../lib/metaInsights.mjs";
 import { findLatestSnapchatMetricDate, normalizeSnapchatLevel, readSnapchatCache } from "../lib/snapchatCache.mjs";
-import { parseGa4OverviewRow } from "../lib/ga4Overview.mjs";
+import { parseGa4OverviewRow, fetchGa4Overview } from "../lib/ga4Overview.mjs";
 
 const rows = [
   { workspace_id: "w1", provider: "meta", account_id: "meta_default", is_active: true, has_access_token: true, updated_at: "2026-10-20" },
@@ -166,4 +166,17 @@ test("live Meta accounts are merged with persisted ones", () => {
     [{ id: "act_1", name: "Alpha live", currency: "EGP", account_status: 1 }, { id: "act_9", name: "New", currency: "SAR", account_status: 2 }]
   );
   assert.deepEqual(merged.map((a) => [a.id, a.name, a.status]), [["act_1", "Alpha", "active"], ["act_9", "New", "inactive"]]);
+});
+
+ test("GA4 uses numeric property resource and keyEvents", async () => {
+  const report = await fetchGa4Overview({ accessToken: "test", propertyId: "properties/123", range: "today", fetchImpl: async (url, options) => {
+    assert.match(url, /properties\/123:runReport$/);
+    const metrics = JSON.parse(options.body).metrics.map(m => m.name);
+    assert.ok(metrics.includes("keyEvents"));
+    assert.ok(!metrics.includes("conversions"));
+    return new Response(JSON.stringify({rows: []}), {status: 200});
+  }});
+  assert.equal(report.ok, true);
+  const invalid = await fetchGa4Overview({propertyId: "G-ABC", range: "today", fetchImpl: () => { throw new Error("must not fetch"); }});
+  assert.equal(invalid.status, 400);
 });
