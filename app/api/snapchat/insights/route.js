@@ -16,20 +16,11 @@ export const dynamic = "force-dynamic";
 const CONCURRENCY = 6;
 const CANDIDATE_LIMIT = 300;
 
-const memoryCache = new Map();
-const CACHE_TTL   = 5 * 60 * 1000;
 
 const safeNum = v  => { const n=Number(v||0); return Number.isFinite(n)?n:0; };
 const div     = (a,b) => { const x=safeNum(a),y=safeNum(b); return y?x/y:0; };
 const fix2    = v  => Number(safeNum(v).toFixed(2));
 
-function cacheGet(key) {
-  const c = memoryCache.get(key);
-  if (!c) return null;
-  if (Date.now()-c.ts > CACHE_TTL) { memoryCache.delete(key); return null; }
-  return c.data;
-}
-function cacheSet(key,data) { memoryCache.set(key,{ts:Date.now(),data}); }
 
 function buildSummaryFromRows(rows) {
   const t=rows.reduce((a,r)=>({
@@ -59,7 +50,6 @@ export async function GET(request) {
     const accountId  = searchParams.get("account_id");
     const level      = searchParams.get("level")       || "campaign";
     const datePreset = searchParams.get("date_preset") || "last_30d";
-    const force      = searchParams.get("force")       === "1";
 
     const swRaw=searchParams.get("swipe_window")||"28_DAY";
     const vwRaw=searchParams.get("view_window") ||"1_DAY";
@@ -68,13 +58,7 @@ export async function GET(request) {
 
     if (!accountId) return NextResponse.json({success:false,error:"account_id is required"},{status:400});
 
-    const cacheKey=`snap:${accountId}:${level}:${datePreset}:${swipeWindow}:${viewWindow}`;
-    if (!force) {
-      const cached=cacheGet(cacheKey);
-      if (cached) return NextResponse.json({...cached,cached:true});
-    }
-
-    // Use cookie-based token (no parameters) — this is what actually works
+    // Authenticate before every report; never serve shared in-memory results across sessions.
     const token = await getSnapchatToken(request);
     if (!token) return NextResponse.json({success:false,error:"Not connected to Snapchat"},{status:401});
 
@@ -128,7 +112,6 @@ export async function GET(request) {
       summary, data:rows,
     };
 
-    cacheSet(cacheKey,payload);
     return NextResponse.json(payload);
   } catch(err) {
     return NextResponse.json({success:false,error:err.message},{status:500});
