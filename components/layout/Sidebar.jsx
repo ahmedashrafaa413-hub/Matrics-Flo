@@ -22,16 +22,17 @@ import {
   Filter,
 } from "lucide-react";
 import LanguageSwitcher from "../LanguageSwitcher";
+import WorkspaceSwitcher from "../WorkspaceSwitcher";
 import AccountMenu from "./AccountMenu";
 import { useLanguage } from "../../app/context/LanguageContext";
 
 function ThemeToggle() {
-  const [isDark, setIsDark] = useState(true);
+  const [isDark, setIsDark] = useState(false);
 
   useEffect(() => {
     const stored = localStorage.getItem("mf-theme");
     const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const dark = stored ? stored === "dark" : prefersDark;
+    const dark = stored === "dark";
     setIsDark(dark);
     document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
   }, []);
@@ -52,6 +53,7 @@ function ThemeToggle() {
 }
 
 const channels = [
+  {label:"Optimization",href:"/intelligence",Icon:BrainCircuit},
   {
     labelKey: "navigation.analytics",
     href: "/analytics",
@@ -130,7 +132,7 @@ function SidebarLink({ item }) {
   const pathname = usePathname();
   const { t } = useLanguage();
   const active = isActive(pathname, item.href);
-  const label = t(item.labelKey);
+  const label = item.label || t(item.labelKey);
   const { Icon } = item;
 
   if (item.soon) {
@@ -150,6 +152,7 @@ function SidebarLink({ item }) {
       className={`nav-item${active ? " active" : ""}`}
       href={item.href}
       prefetch={false}
+      aria-current={active ? "page" : undefined}
     >
       <span className={`nav-item-icon-wrap${active ? " active" : ""}`}>
         <Icon size={16} />
@@ -170,11 +173,11 @@ function SidebarLink({ item }) {
   );
 }
 
-export default function Sidebar() {
+export default function Sidebar({open=false}) {
   const { t } = useLanguage();
 
   return (
-    <aside className="sidebar">
+    <aside id="metrics-navigation" className={`sidebar${open?" is-open":""}`}>
       {/* Logo */}
       <Link className="sidebar-logo" href="/dashboard" prefetch={false}>
         <svg
@@ -206,17 +209,10 @@ export default function Sidebar() {
       </Link>
 
       {/* Workspace Switcher */}
-      <div className="sidebar-workspace">
-        <button type="button" className="sidebar-workspace-btn">
-          <span className="sidebar-workspace-label">{t("common.selectWorkspace")}</span>
-          <span className="sidebar-workspace-arrow">
-            <ChevronRight size={14} />
-          </span>
-        </button>
-      </div>
+      <div className="sidebar-workspace"><WorkspaceSwitcher /></div>
 
       {/* Channels Nav */}
-      <nav className="sidebar-nav">
+      <nav className="sidebar-nav sidebar-nav-channels">
         <div className="sidebar-section-label">{t("common.channels")}</div>
         {channels.map((item) => (
           <SidebarLink key={item.href} item={item} />
@@ -236,11 +232,7 @@ export default function Sidebar() {
         <ThemeToggle />
         <LanguageSwitcher />
         <AccountMenu />
-        <div className="sidebar-connected">
-          <Wifi size={14} className="sidebar-connected-icon" />
-          <span className="sidebar-connected-label">{t("common.connected")}</span>
-          <span className="sidebar-connected-dot" />
-        </div>
+
       </div>
     </aside>
   );
