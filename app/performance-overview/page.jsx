@@ -1,5 +1,6 @@
 "use client";
 
+import PlatformLogo from "../../components/PlatformLogo";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   LayoutDashboard,
@@ -157,9 +158,12 @@ function ComparisonMetric({
 
 function SourceIcon({ source }) {
   const name = String(source || "").toLowerCase();
-  if (name.includes("meta"))     return <span className="perf-source-icon meta"><Facebook size={14} /></span>;
-  if (name.includes("snapchat")) return <span className="perf-source-icon snapchat"><Ghost size={14} /></span>;
-  if (name.includes("salla"))    return <span className="perf-source-icon salla"><Store size={14} /></span>;
+  if (name.includes("meta"))     return <span className="perf-source-icon meta"><PlatformLogo platform="meta" size={18}/></span>;
+  if (name.includes("snapchat")) return <span className="perf-source-icon snapchat"><PlatformLogo platform="snapchat" size={18}/></span>;
+  if (name.includes("salla"))    return <span className="perf-source-icon salla"><PlatformLogo platform="salla" size={18}/></span>;
+  if (name.includes("tiktok")) return <PlatformLogo platform="tiktok" size={18}/>;
+  if (name.includes("ga4") || name.includes("google analytics")) return <PlatformLogo platform="ga4" size={18}/>;
+  if (name.includes("shopify")) return <PlatformLogo platform="shopify" size={18}/>;
   if (name.includes("total"))    return <span className="perf-source-icon total"><Sigma size={14} /></span>;
   return <span className="perf-source-icon default"><Layers size={14} /></span>;
 }
