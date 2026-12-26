@@ -58,7 +58,7 @@ export async function GET(request) {
 
     if (!accountId) return NextResponse.json({success:false,error:"account_id is required"},{status:400});
 
-    if (!/^[a-f0-9-]{36}$/i.test(accountId) || !["campaign","adset","ad"].includes(level)) return NextResponse.json({success:false,error:"Invalid account or level"},{status:400});
+    if (!/^[a-f0-9-]{36}$/i.test(accountId) || !["campaign","adsquad","ad"].includes(level)) return NextResponse.json({success:false,error:"Invalid account or level"},{status:400});
     const {connection} = await getPlatformConnection({request,provider:"snapchat",accountId,requireConnected:false});
     if (!connection || connection.metadata?.connection_type !== "snapchat_ad_account") return NextResponse.json({success:false,error:"Account not connected to this workspace"},{status:403});
 
