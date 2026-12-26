@@ -2207,3 +2207,37 @@ html[dir="ltr"] .metrics-sidebar { border-left: 0; border-right: 1px solid var(-
 }
 @media(max-width:600px){.app-shell .main{padding:12px}.app-shell .perf-kpi-card{min-height:104px}.app-shell .perf-content-card{padding:12px}}
 @media(prefers-reduced-motion:reduce){.app-shell *, .app-shell *::before,.app-shell *::after{animation-duration:.01ms!important;transition-duration:.01ms!important;}}
+
+/* Shared platform surfaces, including legacy platform-specific components. */
+.app-shell :is(.snap-panel,.snap-control-card,.snap-creative-card,.ga-card,.ga-kpi-card,.ga-live-card,.ga-property-switcher,.ga-mini-grid>*,.analytics-card,.analytics-kpi) {
+ background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);backdrop-filter:none;
+}
+.app-shell :is(.snap-panel,.snap-control-card,.ga-card,.ga-kpi-card)::before {display:none;}
+.app-shell :is(.snap-select,.snap-filter,.snap-secondary,.dash-refresh,.perf-tool-btn,.ga-property-switcher select,.analytics-actions select,.analytics-actions button) {
+ background:var(--card);color:var(--text);border:1px solid var(--border-2);border-radius:7px;box-shadow:none;font-family:inherit;
+}
+.app-shell :is(.snap-primary,.btn-primary) {background:#635bff;color:white;border:1px solid #635bff;box-shadow:none;}
+.app-shell :is(.snap-table,.ga-table,.dash-data-table,.perf-table) th {background:var(--card-2);color:var(--muted);font-weight:600;}
+.app-shell :is(.snap-table,.ga-table,.dash-data-table,.perf-table) td {color:var(--text-2);border-color:var(--border);}
+.app-shell :is(.snap-table,.ga-table) tr:hover td {background:var(--glass);}
+.app-shell :is(.snap-table-wrap,.dash-table-scroll,.perf-table-wrap) {overflow-x:auto;max-width:100%;}
+.app-shell :is(.snap-tabs,.ga-toolbar,.snap-control-actions,.analytics-actions) {flex-wrap:wrap;}
+.app-shell :is(.snap-tabs button,.ga-pill) {background:var(--glass);color:var(--muted);border-color:var(--border);box-shadow:none;}
+.app-shell :is(.snap-tabs button.active,.ga-pill.active) {background:var(--primary-glow);color:var(--primary);}
+.app-shell :is(.snap-empty,.dash-empty,.ga-error,.snap-alert) {border-radius:8px;}
+.app-shell :is(.ga-kpi-value,.ga-live-number,.snap-card-value,.analytics-kpi-value) {font-family:Inter,Cairo,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.03em;}
+.app-shell :is(.snap-live-dot,.ga-live-dot,.perf-realtime-status i) {box-shadow:none;}
+.app-shell .optimization-page {display:grid;gap:20px;max-width:1440px;margin:auto;}
+.app-shell .optimization-page section {background:var(--card);border:1px solid var(--border);border-radius:10px;padding:20px;box-shadow:var(--shadow);}
+.app-shell .optimization-page h2 {font-size:17px;margin-bottom:12px;}
+.app-shell .optimization-page p {color:var(--muted);font-size:13px;line-height:1.6;}
+.app-shell .optimization-page label {font-size:13px;color:var(--text-2);}
+.app-shell .optimization-page :is(input,select) {font:inherit;margin-top:5px;}
+.app-shell .optimization-page th,.app-shell .optimization-page td {padding:12px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;}
+.app-shell .optimization-page th {background:var(--card-2);color:var(--muted);font-weight:600;}
+@media(max-width:700px){
+ .app-shell :is(.snap-grid,.snap-control-grid,.ga-main-grid,.ga-kpi-grid,.dash-kpi-grid,.dash-filter-grid,.dash-insights-grid) {grid-template-columns:repeat(2,minmax(0,1fr));}
+ .app-shell :is(.snap-control-grid,.ga-main-grid,.dash-filter-grid,.dash-insights-grid) {grid-template-columns:minmax(0,1fr);}
+ .app-shell :is(.dash-pro-header,.snap-panel-head,.ga-card-header) {flex-wrap:wrap;gap:12px;}
+}
+@media(max-width:400px){.app-shell :is(.snap-grid,.ga-kpi-grid,.dash-kpi-grid) {grid-template-columns:minmax(0,1fr);}}
