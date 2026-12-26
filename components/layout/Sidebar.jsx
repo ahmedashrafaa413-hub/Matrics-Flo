@@ -1,5 +1,6 @@
 "use client";
 
+import PlatformLogo from "../PlatformLogo";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useEffect } from "react";
@@ -74,32 +75,32 @@ const channels = [
   },
   {
     labelKey: "navigation.meta",
-    href: "/meta",
+    href: "/meta", platform: "meta",
     Icon: Facebook,
   },
   {
     labelKey: "navigation.googleAnalytics",
-    href: "/ga",
+    href: "/ga", platform: "ga4",
     Icon: BarChart2,
   },
   {
     labelKey: "navigation.salla",
-    href: "/salla",
+    href: "/salla", platform: "salla",
     Icon: ShoppingBag,
   },
   {
     labelKey: "navigation.snapchat",
-    href: "/snapchat",
+    href: "/snapchat", platform: "snapchat",
     Icon: Ghost,
   },
   {
     labelKey: "navigation.tiktok",
-    href: "/tiktok",
+    href: "/tiktok", platform: "tiktok",
     Icon: Music2,
   },
   {
     labelKey: "navigation.shopify",
-    href: "/shopify",
+    href: "/shopify", platform: "shopify",
     Icon: Layers,
     soon: true,
   },
@@ -139,7 +140,7 @@ function SidebarLink({ item }) {
     return (
       <div className="nav-item nav-item-soon">
         <span className="nav-item-icon-wrap">
-          <Icon size={16} />
+          {item.platform ? <PlatformLogo platform={item.platform} size={18}/> : <Icon size={16} />}
         </span>
         <span className="nav-item-label">{label}</span>
         <span className="nav-badge nav-badge-soon">{t("common.soon")}</span>
@@ -155,7 +156,7 @@ function SidebarLink({ item }) {
       aria-current={active ? "page" : undefined}
     >
       <span className={`nav-item-icon-wrap${active ? " active" : ""}`}>
-        <Icon size={16} />
+        {item.platform ? <PlatformLogo platform={item.platform} size={18}/> : <Icon size={16} />}
       </span>
 
       <span className="nav-item-label">{label}</span>
