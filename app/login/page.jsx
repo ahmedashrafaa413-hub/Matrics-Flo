@@ -102,13 +102,13 @@ export default function LoginPage() {
     try {
       const supabase = getSupabaseBrowserClient();
 
-      const siteUrl =
-        process.env.NEXT_PUBLIC_SITE_URL || window.location.origin;
+      const siteUrl = window.location.origin;
+      const next = getSafeInternalPath(new URLSearchParams(window.location.search).get("next"));
 
       const { error: googleError } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${siteUrl}/auth/callback?next=/dashboard`
+          redirectTo: `${siteUrl}/auth/callback?next=${encodeURIComponent(next)}`
         }
       });
 
