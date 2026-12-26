@@ -34,7 +34,7 @@ const ACCOUNTS_TOOL = { name: "list_accounts", description: "Discover accessible
 const WORKSPACES_TOOL = { name: "list_workspaces", description: "List workspaces available to the authenticated MetricsFlo owner.", inputSchema: { type: "object", properties: {}, additionalProperties: false } };
 const TOOL = {
   name: "get_performance_overview",
-  description: "Cross-platform performance for a workspace: totals in SAR plus one row per Meta and Snapchat ad account (all connected accounts unless an account ID is given), and GA4. Meta and Snapchat are live from the ad platforms. Accepts a date_preset or a custom since/until range. Never infer missing metrics.",
+  description: "Cross-platform performance for a workspace: totals in SAR plus one row per Meta, Snapchat and TikTok ad account (all connected accounts unless an account ID is given), and GA4. Reports may be partial; check data_status and errors. Accepts a date_preset or a custom since/until range. Never infer missing metrics.",
   inputSchema: {
     type: "object",
     properties: {
@@ -42,7 +42,8 @@ const TOOL = {
       ...RANGE_PROPS,
       workspace_id: { type: "string", description: "Workspace UUID authorized for this user" },
       snapchat_account_id: { type: "string", description: "Optional Snapchat ad account ID from list_ad_accounts. If omitted, every connected Snapchat account is included." },
-      meta_account_id: { type: "string", description: "Optional Meta ad account ID (act_...) from list_ad_accounts. If omitted, every connected Meta account is included." }
+      meta_account_id: { type: "string", description: "Optional Meta ad account ID (act_...) from list_ad_accounts. If omitted, every connected Meta account is included." },
+      tiktok_account_id: { type: "string", description: "Optional TikTok advertiser ID from list_ad_accounts, or none to exclude TikTok." }
     },
     required: ["workspace_id"],
     additionalProperties: false
@@ -382,7 +383,7 @@ export async function POST(request) {
     [FIELDS_TOOL.name]: ["platform"],
     [ACCOUNTS_TOOL.name]: [],
     [WORKSPACES_TOOL.name]: [],
-    [TOOL.name]: ["workspace_id", "date_preset", "since", "until", "snapchat_account_id", "meta_account_id"],
+    [TOOL.name]: ["workspace_id", "date_preset", "since", "until", "snapchat_account_id", "meta_account_id", "tiktok_account_id"],
     [LIST_AD_ACCOUNTS_TOOL.name]: ["workspace_id"],
     [GET_META_INSIGHTS_TOOL.name]: ["workspace_id", "account_id", "date_preset", "since", "until", "level"],
     [GET_SNAPCHAT_INSIGHTS_TOOL.name]: ["workspace_id", "account_id", "date_preset", "since", "until", "level", "campaign_id", "adsquad_id", "daily", "action_report_time"],
@@ -763,10 +764,11 @@ export async function POST(request) {
       datePreset,
       range,
       metaAccountId: clean(args.meta_account_id),
-      snapchatAccountId: clean(args.snapchat_account_id)
+      snapchatAccountId: clean(args.snapchat_account_id),
+      tiktokAccountId: clean(args.tiktok_account_id)
     });
     const text = JSON.stringify(overview);
-    if (text.length > 512000) return toolError("Overview too large; pass meta_account_id or snapchat_account_id to narrow it");
+    if (text.length > 512000) return toolError("Overview too large; pass meta_account_id, snapchat_account_id or tiktok_account_id to narrow it");
     return rpc(id, { content: [{ type: "text", text }] });
   } catch (e) {
     return toolError(`Performance overview unavailable: ${e.message}`);
