@@ -38,7 +38,10 @@ test("analytics route is workspace isolated and loads sources in parallel", asyn
   assert.match(source, /level=campaign/);
 });
 
-test("legacy Intelligence route redirects safely to Analytics", async () => {
+test("Intelligence exposes advisory optimization tools instead of the legacy redirect", async () => {
   const source = await readFile(new URL("../app/intelligence/page.jsx", import.meta.url), "utf8");
-  assert.match(source, /redirect\("\/analytics"\)/);
+  assert.match(source, /adEfficiency\(/);
+  assert.match(source, /planDailyBudget\(/);
+  assert.match(source, /Advisory only/);
+  assert.doesNotMatch(source, /redirect\(/);
 });
