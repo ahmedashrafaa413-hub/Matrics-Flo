@@ -45,3 +45,13 @@ test("Intelligence exposes advisory optimization tools instead of the legacy red
   assert.match(source, /Advisory only/);
   assert.doesNotMatch(source, /redirect\(/);
 });
+
+test("analytics rejects workspace mismatch and pins downstream cookie", async () => {
+  const source = await readFile(new URL("../app/api/analytics/overview/route.js", import.meta.url), "utf8");
+  assert.match(source, /explicitWorkspaceId !== workspace.id/);
+  assert.match(source, /status: 403/);
+  assert.match(source, /concat\("metricsflo_active_workspace="/);
+  assert.match(source, /redirect: "error"/);
+  assert.match(source, /AbortController/);
+  assert.doesNotMatch(source, /url\.host/);
+});
