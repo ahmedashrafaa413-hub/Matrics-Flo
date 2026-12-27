@@ -202,19 +202,19 @@ function normalizeRows(rows = []) {
 
 function roasColor(value) {
   const x = safeNumber(value);
-  if (x >= 3) return "#12e6a3";
+  if (x >= 3) return "var(--green)";
   if (x >= 1) return "#f6b73c";
-  return "#ff4d8d";
+  return "var(--red)";
 }
 
 function statusColor(status) {
   const raw = String(status || "").toUpperCase();
 
-  if (raw === "ACTIVE") return "#12e6a3";
+  if (raw === "ACTIVE") return "var(--green)";
   if (raw === "PAUSED") return "#f6b73c";
   if (raw === "PENDING") return "#8b7cff";
 
-  return "#8b95c9";
+  return "var(--muted)";
 }
 
 function StatusBadge({ status }) {
@@ -522,7 +522,7 @@ export default function SnapchatPage() {
   const [accountId, setAccountId] = useState("");
   const [datePreset, setDatePreset] = useState("today");
   const [swipeWindow, setSwipeWindow] = useState(() =>
-    getSetting("snapchat_swipe_window", "28_DAY")
+    getSetting("snapchat_swipe_window", "7_DAY")
   );
   const [viewWindow, setViewWindow] = useState(() =>
     getSetting("snapchat_view_window", "1_DAY")

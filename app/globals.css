@@ -2135,3 +2135,109 @@ html[dir="ltr"] .metrics-sidebar { border-left: 0; border-right: 1px solid var(-
 .analytics-alert.error { color:var(--red); background:rgba(244,63,94,.08); border:1px solid rgba(244,63,94,.22); border-radius:12px; padding:12px; }
 @media(max-width:1100px){.analytics-kpis{grid-template-columns:repeat(3,minmax(150px,1fr));}}
 @media(max-width:700px){.analytics-kpis{grid-template-columns:repeat(2,minmax(0,1fr));}.analytics-actions{width:100%;}.analytics-actions select,.analytics-actions button{flex:1;}.analytics-header h1{font-size:24px;}}
+
+
+/* MetricsFlo — Stripe-inspired application design system */
+.app-shell {
+  --bg:#f6f8fb; --bg-2:#f0f3f8; --sidebar:#fff; --card:#fff; --card-solid:#fff; --card-2:#f8fafc;
+  --glass:#f6f8fb; --glass-2:#edf1f7; --glass2:var(--glass-2);
+  --border:#e3e8ef; --border-2:#cbd5e1; --border-glow:#635bff;
+  --text:#172b4d; --text-2:#344563; --muted:#52647c; --muted-2:#64748b;
+  --primary:#635bff; --primary-2:#5145cd; --primary-glow:#e9e7ff;
+  --accent:#087f5b; --accent-2:#066b4d; --green:#087f5b; --red:#c93756; --gold:#9a6700; --blue:#2563eb;
+  --radius-sm:6px; --radius-md:8px; --radius-lg:10px; --radius-xl:12px;
+  --shadow:0 1px 3px #172b4d0d; --shadow-lg:0 8px 24px #172b4d14;
+  background:var(--bg); color:var(--text); font-family:Inter,Cairo,sans-serif; color-scheme:light;
+}
+:root[data-theme="dark"] .app-shell {
+  --bg:#101722; --bg-2:#141d2b; --sidebar:#141d2b; --card:#192435; --card-solid:#192435; --card-2:#202d40;
+  --glass:#202d40; --glass-2:#29384d; --border:#304057; --border-2:#43556d; --border-glow:#a29cff;
+  --text:#edf2fa; --text-2:#d0d9e8; --muted:#a8b6cb; --muted-2:#94a3b8;
+  --primary:#a29cff; --primary-2:#837aff; --primary-glow:#34305b; --accent:#56d6a2; --green:#56d6a2; --red:#ff8ba1; --gold:#f5c76a; --blue:#8bb8ff;
+  --shadow:0 1px 3px #0002; --shadow-lg:0 8px 24px #0004; color-scheme:dark;
+}
+.app-shell .sidebar {background:var(--sidebar);border:0;border-inline-end:1px solid var(--border);width:244px;overflow:visible;box-shadow:none;}
+.app-shell .sidebar-logo {padding:22px 18px;border:0;}
+.app-shell .sidebar-logo-name {font-family:Inter,Cairo,sans-serif;font-size:19px;letter-spacing:-.6px;}
+.app-shell .sidebar-logo-accent {color:var(--primary);}
+.app-shell .sidebar-workspace {margin:0 12px 10px;border:0;background:none;position:relative;z-index:210;}
+.app-shell .sidebar-nav {padding:6px 12px;gap:2px;min-height:0;}
+.app-shell .sidebar-nav-channels {flex:1;overflow-y:auto;}
+.app-shell .sidebar-section-label {font-size:10px;letter-spacing:.08em;font-weight:600;padding:12px 10px 5px;}
+.app-shell .nav-item {font-size:13px;padding:7px 9px;min-height:38px;border:0;font-weight:500;}
+.app-shell .nav-item.active {background:var(--primary-glow);color:var(--primary);font-weight:600;}
+.app-shell .nav-item-icon-wrap,.app-shell .nav-item-icon-wrap.active {background:none;color:inherit;width:24px;height:24px;}
+.app-shell .nav-active-dot {display:none;}
+.app-shell .sidebar-footer {padding:12px;gap:6px;background:var(--sidebar);}
+.app-shell .main {padding:28px 32px;min-width:0;}
+.app-shell h1,.app-shell h2,.app-shell h3 {font-family:Inter,Cairo,sans-serif;letter-spacing:-.025em;}
+.app-shell :is(.glass-card,.dash-kpi-card,.dash-chart-card,.dash-table-card,.dash-filter-card,.dash-insight-card,.perf-content-card,.perf-kpi-card,.perf-hourly-section,.perf-toolbar,.perf-comparison-strip,.perf-compare-metric) {background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);backdrop-filter:none;}
+.app-shell :is(.perf-kpi-card,.dash-kpi-card,.dash-chart-card,.dash-table-card)::before {display:none;}
+.app-shell :is(.perf-kpi-card,.dash-kpi-card):hover {transform:none;box-shadow:var(--shadow);}
+.app-shell :is(.perf-kpi-value,.perf-kpi-copy strong,.dash-kpi-card strong,.perf-compare-result strong) {font-family:Inter,Cairo,sans-serif;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.04em;}
+.app-shell .perf-kpi-card {min-height:116px;padding:18px;align-items:center;}
+.app-shell .perf-kpi-label {font-weight:500;}
+.app-shell .perf-table-wrap {border-radius:8px;}
+.app-shell :is(.perf-table,.dash-data-table) th {background:var(--card-2);color:var(--muted);font-weight:600;text-align:start;}
+.app-shell :is(.perf-table,.dash-data-table) td {font-weight:500;font-variant-numeric:tabular-nums;}
+.app-shell .perf-table tr:hover td {background:var(--glass);}
+.app-shell .perf-change.down {color:var(--red);}
+.app-shell .perf-chart-line.today {stroke:var(--primary);filter:none;}
+.app-shell .perf-chart-line.yesterday {stroke:var(--muted);filter:none;}
+.app-shell .perf-chart-legend i.today {background:var(--primary);}
+.app-shell .perf-chart-legend i.yesterday {background:var(--muted);}
+.app-shell .perf-chart-grid {stroke:var(--border);}
+.app-shell .perf-hourly-tabs {background:var(--glass);}
+.app-shell .perf-hourly-tabs button.active {background:var(--primary-glow);color:var(--primary);}
+.app-shell .perf-tabs button.active {border-bottom-color:var(--primary);color:var(--primary);}
+.app-shell .btn-primary {background:#635bff;color:white;box-shadow:none;}
+.app-shell .btn-primary:hover {background:#5145cd;box-shadow:none;transform:none;}
+.app-shell :is(button,a,input,select):focus-visible {outline:2px solid var(--primary);outline-offset:2px;}
+.app-shell .mobile-nav-toggle {display:none;}
+@media(max-width:960px){
+ .app-shell {display:block;}
+ .app-shell .mobile-nav-toggle {display:flex;align-items:center;gap:8px;margin:12px 16px;padding:9px 12px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:8px;font:inherit;}
+ .app-shell .sidebar {display:none;position:relative;inset:auto;width:100%;height:auto;max-height:none;overflow:visible;border-inline-end:0;border-bottom:1px solid var(--border);}
+ .app-shell .sidebar.is-open {display:flex;}
+ .app-shell .sidebar :is(.sidebar-logo,.sidebar-workspace,.sidebar-footer,.sidebar-nav-account) {display:flex;}
+ .app-shell .sidebar-nav {display:flex;flex-direction:column;overflow:visible;}
+ .app-shell .sidebar .nav-item {width:100%;flex-direction:row;justify-content:flex-start;}
+ .app-shell .sidebar .nav-item-label {display:block;}
+ .app-shell .main {padding:16px;overflow-x:hidden;}
+}
+@media(max-width:600px){.app-shell .main{padding:12px}.app-shell .perf-kpi-card{min-height:104px}.app-shell .perf-content-card{padding:12px}}
+@media(prefers-reduced-motion:reduce){.app-shell *, .app-shell *::before,.app-shell *::after{animation-duration:.01ms!important;transition-duration:.01ms!important;}}
+
+/* Shared platform surfaces, including legacy platform-specific components. */
+.app-shell :is(.snap-panel,.snap-control-card,.snap-creative-card,.ga-card,.ga-kpi-card,.ga-live-card,.ga-property-switcher,.ga-mini-grid>*,.analytics-card,.analytics-kpi) {
+ background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);backdrop-filter:none;
+}
+.app-shell :is(.snap-panel,.snap-control-card,.ga-card,.ga-kpi-card)::before {display:none;}
+.app-shell :is(.snap-select,.snap-filter,.snap-secondary,.dash-refresh,.perf-tool-btn,.ga-property-switcher select,.analytics-actions select,.analytics-actions button) {
+ background:var(--card);color:var(--text);border:1px solid var(--border-2);border-radius:7px;box-shadow:none;font-family:inherit;
+}
+.app-shell :is(.snap-primary,.btn-primary) {background:#635bff;color:white;border:1px solid #635bff;box-shadow:none;}
+.app-shell :is(.snap-table,.ga-table,.dash-data-table,.perf-table) th {background:var(--card-2);color:var(--muted);font-weight:600;}
+.app-shell :is(.snap-table,.ga-table,.dash-data-table,.perf-table) td {color:var(--text-2);border-color:var(--border);}
+.app-shell :is(.snap-table,.ga-table) tr:hover td {background:var(--glass);}
+.app-shell :is(.snap-table-wrap,.dash-table-scroll,.perf-table-wrap) {overflow-x:auto;max-width:100%;}
+.app-shell :is(.snap-tabs,.ga-toolbar,.snap-control-actions,.analytics-actions) {flex-wrap:wrap;}
+.app-shell :is(.snap-tabs button,.ga-pill) {background:var(--glass);color:var(--muted);border-color:var(--border);box-shadow:none;}
+.app-shell :is(.snap-tabs button.active,.ga-pill.active) {background:var(--primary-glow);color:var(--primary);}
+.app-shell :is(.snap-empty,.dash-empty,.ga-error,.snap-alert) {border-radius:8px;}
+.app-shell :is(.ga-kpi-value,.ga-live-number,.snap-card-value,.analytics-kpi-value) {font-family:Inter,Cairo,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.03em;}
+.app-shell :is(.snap-live-dot,.ga-live-dot,.perf-realtime-status i) {box-shadow:none;}
+.app-shell .optimization-page {display:grid;gap:20px;max-width:1440px;margin:auto;}
+.app-shell .optimization-page section {background:var(--card);border:1px solid var(--border);border-radius:10px;padding:20px;box-shadow:var(--shadow);}
+.app-shell .optimization-page h2 {font-size:17px;margin-bottom:12px;}
+.app-shell .optimization-page p {color:var(--muted);font-size:13px;line-height:1.6;}
+.app-shell .optimization-page label {font-size:13px;color:var(--text-2);}
+.app-shell .optimization-page :is(input,select) {font:inherit;margin-top:5px;}
+.app-shell .optimization-page th,.app-shell .optimization-page td {padding:12px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;}
+.app-shell .optimization-page th {background:var(--card-2);color:var(--muted);font-weight:600;}
+@media(max-width:700px){
+ .app-shell :is(.snap-grid,.snap-control-grid,.ga-main-grid,.ga-kpi-grid,.dash-kpi-grid,.dash-filter-grid,.dash-insights-grid) {grid-template-columns:repeat(2,minmax(0,1fr));}
+ .app-shell :is(.snap-control-grid,.ga-main-grid,.dash-filter-grid,.dash-insights-grid) {grid-template-columns:minmax(0,1fr);}
+ .app-shell :is(.dash-pro-header,.snap-panel-head,.ga-card-header) {flex-wrap:wrap;gap:12px;}
+}
+@media(max-width:400px){.app-shell :is(.snap-grid,.ga-kpi-grid,.dash-kpi-grid) {grid-template-columns:minmax(0,1fr);}}

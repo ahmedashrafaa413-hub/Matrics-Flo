@@ -164,7 +164,7 @@ export default function SallaPage() {
 
   const kpis = [
     { label: "Orders", value: fmt.number(totals.valid_orders), sub: totals.void_orders ? `${fmt.number(totals.void_orders)} cancelled/returned` : "", color: "#6366f1", icon: "📦" },
-    { label: "Revenue", value: fmt.money(totals.revenue), sub: "excl. cancelled", color: "#06d6a0", icon: "💵" },
+    { label: "Revenue", value: fmt.money(totals.revenue), sub: "excl. cancelled", color: "var(--green)", icon: "💵" },
     { label: "Avg Order", value: fmt.money(totals.avg_order_value), sub: `${fmt.pct(totals.multi_item_pct)} multi-item`, color: "#f59e0b", icon: "🧾" },
     {
       label: "Abandoned Carts",
@@ -290,7 +290,7 @@ export default function SallaPage() {
                   <YAxis yAxisId="ord" orientation="right" stroke="var(--muted)" fontSize={10} tickLine={false} axisLine={false} />
                   <Tooltip content={<ChartTip />} cursor={{ fill: "rgba(124,58,237,0.04)" }} />
                   <Bar yAxisId="rev" dataKey="revenue" name="Revenue (SAR)" fill="#7C3AED" radius={[5, 5, 0, 0]} />
-                  <Bar yAxisId="ord" dataKey="orders" name="Orders" fill="#06d6a0" radius={[5, 5, 0, 0]} />
+                  <Bar yAxisId="ord" dataKey="orders" name="Orders" fill="var(--green)" radius={[5, 5, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>}
           </div>

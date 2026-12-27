@@ -11,6 +11,7 @@ export default function WorkspaceSwitcher() {
   const [newName,     setNewName]     = useState("");
   const [newClient,   setNewClient]   = useState("");
   const [creating,    setCreating]    = useState(false);
+  const [switchError, setSwitchError] = useState("");
   const [switching,   setSwitching]   = useState(false);
   const ref = useRef(null);
   const router = useRouter();
@@ -38,18 +39,21 @@ export default function WorkspaceSwitcher() {
 
   async function switchTo(ws) {
     if (ws.id === active?.id) { setOpen(false); return; }
+    setSwitchError("");
     setSwitching(true);
     try {
-      await fetch("/api/workspaces/switch", {
+      const response = await fetch("/api/workspaces/switch", {
         method:  "POST",
         headers: { "Content-Type": "application/json" },
         body:    JSON.stringify({ workspace_id: ws.id })
       });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error("Workspace switch failed. Please retry.");
       setActive(ws);
       setWorkspaces(prev => prev.map(w => ({ ...w, is_active: w.id === ws.id })));
       setOpen(false);
-      router.refresh();
-    } catch {}
+      window.location.reload();
+    } catch (error) { setSwitchError(error.message || "Workspace switch failed"); }
     finally { setSwitching(false); }
   }
 
@@ -83,12 +87,13 @@ export default function WorkspaceSwitcher() {
     (name || "W").split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase();
 
   return (
-    <div ref={ref} style={{ padding: "0 12px 12px", position: "relative" }}>
+    <div ref={ref} style={{ padding: "0", width: "100%", position: "relative" }}>
+      {switchError && <p role="alert" style={{fontSize:12,color:"var(--text)"}}>{switchError}</p>}
       {/* Trigger */}
       <button
         onClick={() => setOpen(o => !o)}
         style={{
-          width: "100%", background: "var(--glass2)", border: "1px solid var(--border)",
+          width: "100%", background: "var(--glass-2)", border: "1px solid var(--border)",
           borderRadius: "var(--radius-md)", padding: "9px 11px",
           display: "flex", alignItems: "center", gap: 9, cursor: "pointer",
           transition: "border-color 0.15s"
@@ -96,7 +101,7 @@ export default function WorkspaceSwitcher() {
       >
         {/* Avatar */}
         <div style={{
-          width: 26, height: 26, borderRadius: 7, background: "linear-gradient(135deg,var(--primary),var(--accent))",
+          width: 26, height: 26, borderRadius: 7, background: "#635bff",
           display: "flex", alignItems: "center", justifyContent: "center",
           fontSize: 10, fontWeight: 700, color: "#fff", flexShrink: 0
         }}>
@@ -121,7 +126,7 @@ export default function WorkspaceSwitcher() {
           position: "absolute", top: "calc(100% - 6px)", left: 12, right: 12, zIndex: 200,
           background: "var(--card-solid)", border: "1px solid var(--border-2)",
           borderRadius: "var(--radius-lg)", overflow: "hidden",
-          boxShadow: "0 8px 32px rgba(0,0,0,0.4)"
+          boxShadow: "var(--shadow-lg)"
         }}>
           {/* Workspace list */}
           <div style={{ maxHeight: 220, overflowY: "auto" }}>
@@ -143,7 +148,7 @@ export default function WorkspaceSwitcher() {
               >
                 <div style={{
                   width: 26, height: 26, borderRadius: 7, flexShrink: 0,
-                  background: ws.is_active ? "linear-gradient(135deg,var(--primary),var(--accent))" : "var(--glass2)",
+                  background: ws.is_active ? "#635bff" : "var(--glass-2)",
                   border: "1px solid var(--border)", display: "flex", alignItems: "center",
                   justifyContent: "center", fontSize: 10, fontWeight: 700,
                   color: ws.is_active ? "#fff" : "var(--muted)"

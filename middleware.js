@@ -73,7 +73,8 @@ export function middleware(request) {
     pathname.startsWith("/ga") ||
     pathname.startsWith("/connections") ||
     pathname.startsWith("/settings") ||
-    pathname.startsWith("/agency");
+    pathname.startsWith("/agency") ||
+    ["/tiktok", "/analytics", "/funnel", "/shopify", "/campaigns", "/adsets", "/ads", "/campaign-approvals", "/snap-approvals"].some(path => pathname === path || pathname.startsWith(`${path}/`));
 
   if (!isProtectedPage) return NextResponse.next();
 
@@ -99,6 +100,8 @@ export const config = {
     "/connections/:path*",
     "/settings/:path*",
     "/agency/:path*",
+    "/tiktok/:path*", "/analytics/:path*", "/funnel/:path*", "/shopify/:path*",
+    "/campaigns/:path*", "/adsets/:path*", "/ads/:path*", "/campaign-approvals/:path*", "/snap-approvals/:path*",
     "/api/snapchat/:path*"
   ]
 };

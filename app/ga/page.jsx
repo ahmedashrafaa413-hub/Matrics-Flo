@@ -18,7 +18,7 @@ import {
   Cell
 } from "recharts";
 
-const COLORS = ["#6557ff", "#22c55e", "#f59e0b", "#38bdf8", "#fb7185", "#a78bfa"];
+const COLORS = ["#6557ff", "#22c55e", "#f59e0b", "#38bdf8", "var(--red)", "#a78bfa"];
 
 function formatNumber(value) {
   return Number(value || 0).toLocaleString();
@@ -327,12 +327,12 @@ export default function GoogleAnalyticsDashboard() {
           <div className="ga-chart-box">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={timeseries}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#27304f" />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                 <XAxis dataKey="date" stroke="#94a3b8" fontSize={12} />
                 <YAxis stroke="#94a3b8" fontSize={12} />
                 <Tooltip
                   contentStyle={{
-                    background: "#11162a",
+                    background: "var(--card)",
                     border: "1px solid #27304f",
                     borderRadius: 14,
                     color: "#fff"
@@ -407,7 +407,7 @@ export default function GoogleAnalyticsDashboard() {
                 </Pie>
                 <Tooltip
                   contentStyle={{
-                    background: "#11162a",
+                    background: "var(--card)",
                     border: "1px solid #27304f",
                     borderRadius: 14,
                     color: "#fff"
@@ -429,12 +429,12 @@ export default function GoogleAnalyticsDashboard() {
           <div className="ga-chart-box">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={deviceChart}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#27304f" />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                 <XAxis dataKey="name" stroke="#94a3b8" fontSize={12} />
                 <YAxis stroke="#94a3b8" fontSize={12} />
                 <Tooltip
                   contentStyle={{
-                    background: "#11162a",
+                    background: "var(--card)",
                     border: "1px solid #27304f",
                     borderRadius: 14,
                     color: "#fff"

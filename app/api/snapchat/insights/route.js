@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getPlatformConnection } from "../../../../lib/platformConnections";
 import { getSnapchatToken } from "../../../../lib/snapchatToken";
 import {
   getDateRange,
@@ -6,7 +7,6 @@ import {
   fetchEntities,
   fetchEntityStats,
   mapWithConcurrency,
-  buildMetrics,
   VALID_SWIPE,
   VALID_VIEW
 } from "../../../../lib/snapchatApi";
@@ -16,20 +16,11 @@ export const dynamic = "force-dynamic";
 const CONCURRENCY = 6;
 const CANDIDATE_LIMIT = 300;
 
-const memoryCache = new Map();
-const CACHE_TTL   = 5 * 60 * 1000;
 
 const safeNum = v  => { const n=Number(v||0); return Number.isFinite(n)?n:0; };
 const div     = (a,b) => { const x=safeNum(a),y=safeNum(b); return y?x/y:0; };
 const fix2    = v  => Number(safeNum(v).toFixed(2));
 
-function cacheGet(key) {
-  const c = memoryCache.get(key);
-  if (!c) return null;
-  if (Date.now()-c.ts > CACHE_TTL) { memoryCache.delete(key); return null; }
-  return c.data;
-}
-function cacheSet(key,data) { memoryCache.set(key,{ts:Date.now(),data}); }
 
 function buildSummaryFromRows(rows) {
   const t=rows.reduce((a,r)=>({
@@ -59,22 +50,19 @@ export async function GET(request) {
     const accountId  = searchParams.get("account_id");
     const level      = searchParams.get("level")       || "campaign";
     const datePreset = searchParams.get("date_preset") || "last_30d";
-    const force      = searchParams.get("force")       === "1";
 
-    const swRaw=searchParams.get("swipe_window")||"28_DAY";
+    const swRaw=searchParams.get("swipe_window")||"7_DAY";
     const vwRaw=searchParams.get("view_window") ||"1_DAY";
-    const swipeWindow=VALID_SWIPE.includes(swRaw)?swRaw:"28_DAY";
+    const swipeWindow=VALID_SWIPE.includes(swRaw)?swRaw:"7_DAY";
     const viewWindow =VALID_VIEW.includes(vwRaw) ?vwRaw :"1_DAY";
 
     if (!accountId) return NextResponse.json({success:false,error:"account_id is required"},{status:400});
 
-    const cacheKey=`snap:${accountId}:${level}:${datePreset}:${swipeWindow}:${viewWindow}`;
-    if (!force) {
-      const cached=cacheGet(cacheKey);
-      if (cached) return NextResponse.json({...cached,cached:true});
-    }
+    if (!/^[a-f0-9-]{36}$/i.test(accountId) || !["campaign","adsquad","ad"].includes(level)) return NextResponse.json({success:false,error:"Invalid account or level"},{status:400});
+    const {connection} = await getPlatformConnection({request,provider:"snapchat",accountId,requireConnected:false});
+    if (!connection || connection.metadata?.connection_type !== "snapchat_ad_account") return NextResponse.json({success:false,error:"Account not connected to this workspace"},{status:403});
 
-    // Use cookie-based token (no parameters) — this is what actually works
+    // Authenticate before every report; never serve shared in-memory results across sessions.
     const token = await getSnapchatToken(request);
     if (!token) return NextResponse.json({success:false,error:"Not connected to Snapchat"},{status:401});
 
@@ -105,15 +93,19 @@ export async function GET(request) {
 
         return {
           ...entity,
-          ...(result.ok ? result.metrics : buildMetrics({}))
+          ...(result.ok ? result.metrics : {}),
+          stats_available: result.ok === true
         };
       }
     );
 
     const rows = statsResults
-      .filter(r=>safeNum(r.spend)>0.001)
+      .filter(r=>r.stats_available && safeNum(r.spend)>0.001)
       .sort((a,b)=>safeNum(b.spend)-safeNum(a.spend));
 
+    const failedCount = statsResults.filter(r=>!r.stats_available).length;
+    const partial = failedCount > 0 || scanned.length < allEntities.length;
+    if (!accountSummary && partial) return NextResponse.json({success:false,error:"Incomplete Snapchat report; account totals unavailable"},{status:502});
     const summary=accountSummary||buildSummaryFromRows(rows);
 
     const payload={
@@ -125,12 +117,13 @@ export async function GET(request) {
       active_entities:allEntities.filter(e=>e.status==="ACTIVE").length,
       scanned_entities:scanned.length,
       loaded_count:rows.length,
+      data_status: partial ? "partial" : "complete", failed_entities: failedCount,
+      summary_source: accountSummary ? "account" : "rows",
       summary, data:rows,
     };
 
-    cacheSet(cacheKey,payload);
-    return NextResponse.json(payload);
+    return NextResponse.json(payload,{headers:{"Cache-Control":"private, no-store"}});
   } catch(err) {
-    return NextResponse.json({success:false,error:err.message},{status:500});
+    return NextResponse.json({success:false,error:err.message},{status:err.status || 500});
   }
 }
