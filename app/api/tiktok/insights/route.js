@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { fetchTikTokReport } from "../../../../lib/tiktokApi.mjs";
+import { fetchTikTokReport, fetchTikTokAdvertisers } from "../../../../lib/tiktokApi.mjs";
 import { getTikTokToken } from "../../../../lib/tiktokToken";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +32,12 @@ export async function GET(request) {
     if (!token) return NextResponse.json({ success: false, error: "TikTok is not connected" }, { status: 401 });
     const startDate = url.searchParams.get("since");
     const endDate = url.searchParams.get("until");
+    if (Boolean(startDate) !== Boolean(endDate)) return NextResponse.json({success:false,error:"Both dates are required"}, {status:400});
     const range = startDate && endDate ? { startDate, endDate } : dateRange(url.searchParams.get("date_preset") || "last_7d");
+    const validDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value;
+    if (!validDate(range.startDate) || !validDate(range.endDate) || range.endDate > isoDate(new Date()) || range.startDate > range.endDate || Date.parse(range.endDate)-Date.parse(range.startDate) > 364*86400000) return NextResponse.json({success:false,error:"Invalid date range (maximum 365 days)"},{status:400});
+    const accounts = await fetchTikTokAdvertisers(token);
+    if (!accounts.some(account => String(account.id) === advertiserId)) return NextResponse.json({success:false,error:"Account not available in this workspace"},{status:403});
     const data = await fetchTikTokReport({ token, advertiserId, level, ...range });
     return NextResponse.json({ success: true, provider: "TikTok Ads", account_id: advertiserId, level, range, ...data });
   } catch (error) {

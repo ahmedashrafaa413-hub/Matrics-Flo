@@ -78,7 +78,7 @@ const GET_META_INSIGHTS_TOOL = {
 };
 const GET_SNAPCHAT_INSIGHTS_TOOL = {
   name: "get_snapchat_insights",
-  description: "Live Snapchat Ads performance from the Snapchat Marketing API (spend, impressions, swipes, purchases, revenue, ROAS) by account, campaign, ad squad or ad, for a date preset or a custom since/until range. Attribution: 28-day swipe, 1-day view; purchases on the day they happened (conversion time) unless action_report_time is impression.",
+  description: "Live Snapchat Ads performance from the Snapchat Marketing API (spend, impressions, swipes, purchases, revenue, ROAS) by account, campaign, ad squad or ad, for a date preset or a custom since/until range. Attribution: 7-day swipe, 1-day view; purchases on the day they happened (conversion time) unless action_report_time is impression.",
   inputSchema: {
     type: "object",
     properties: {

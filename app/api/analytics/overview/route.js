@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
-import { getActiveWorkspace, userHasWorkspaceAccess, getUserWorkspaces } from "../../../../lib/workspace";
+import { getActiveWorkspace } from "../../../../lib/workspace";
 import { buildAnalyticsSnapshot, normalizeCampaign } from "../../../../lib/analyticsEngine.mjs";
-import { requireUser } from "../../../../lib/serverAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -10,38 +9,34 @@ const PREVIOUS_PRESET = {
 };
 
 async function readJson(url, cookie) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
   try {
-    const response = await fetch(url, { cache: "no-store", headers: cookie ? { Cookie: cookie } : {} });
+    const response = await fetch(url, { cache: "no-store", redirect: "error", signal: controller.signal, headers: cookie ? { Cookie: cookie } : {} });
     const data = await response.json();
-    return { success: response.ok && data?.success !== false, status: response.status, data };
+    return { success: response.ok && data?.success !== false && !["partial", "incomplete", "error"].includes(data?.data_status), status: response.status, data };
   } catch (error) {
-    return { success: false, status: 502, data: null, error: error.message };
-  }
+    return { success: false, status: 502, data: null, error: error.name === "AbortError" ? "Source timed out" : "Source unavailable" };
+  } finally { clearTimeout(timer); }
 }
 
 export async function GET(request) {
   try {
     const url = new URL(request.url);
-    const baseUrl = `${url.protocol}//${url.host}`;
-    const cookie = request.headers.get("cookie") || "";
+    const trustedOrigin = process.env.VERCEL_ENV === "preview" && process.env.VERCEL_URL
+      ? "https://" + process.env.VERCEL_URL
+      : process.env.NODE_ENV === "production" ? "https://www.metricsflo.com" : "http://localhost:3000";
+    const baseUrl = trustedOrigin;
     const datePreset = url.searchParams.get("date_preset") || "last_30d";
-
-    // Support explicit workspace_id query param (used by MCP internal fetch to bypass
-    // cookie-based workspace resolution, which does not work in server-to-server calls).
-    let workspace;
-    const explicitWorkspaceId = url.searchParams.get("workspace_id") || "";
-    if (explicitWorkspaceId) {
-      const user = await requireUser(request);
-      const hasAccess = await userHasWorkspaceAccess(user.id, explicitWorkspaceId);
-      if (!hasAccess) {
-        return NextResponse.json({ success: false, error: "Workspace access denied" }, { status: 403 });
-      }
-      const workspaces = await getUserWorkspaces(user.id);
-      workspace = workspaces.find(w => w.id === explicitWorkspaceId) || { id: explicitWorkspaceId, name: "Workspace" };
-    } else {
-      const result = await getActiveWorkspace(request);
-      workspace = result.workspace;
+    const { workspace } = await getActiveWorkspace(request);
+    const explicitWorkspaceId = url.searchParams.get("workspace_id");
+    if (explicitWorkspaceId && explicitWorkspaceId !== workspace.id) {
+      return NextResponse.json({ success: false, error: "Requested workspace must match the active workspace" }, { status: 403 });
     }
+    // Pin downstream calls to the authorized workspace, including when the incoming cookie is absent.
+    const cookie = (request.headers.get("cookie") || "").split(";")
+      .map(part => part.trim()).filter(part => part && !part.startsWith("metricsflo_active_workspace="))
+      .concat("metricsflo_active_workspace=" + encodeURIComponent(workspace.id)).join("; ");
     const previousPreset = PREVIOUS_PRESET[datePreset] || null;
     const metaAccountId = url.searchParams.get("meta_account_id") || "";
     const snapchatAccountId = url.searchParams.get("snapchat_account_id") || "";
@@ -92,6 +87,7 @@ export async function GET(request) {
 
     return NextResponse.json({
       success: true,
+      data_status: current.success && (!previousPreset || previous.success) && (!metaAccountId || meta.success) && (!snapchatAccountId || snapchat.success) && ga.success && realtime.success ? "complete" : "partial",
       workspace: { id: workspace.id, name: workspace.name },
       date_preset: datePreset,
       comparison_preset: previousPreset,
