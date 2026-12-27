@@ -2241,3 +2241,9 @@ html[dir="ltr"] .metrics-sidebar { border-left: 0; border-right: 1px solid var(-
  .app-shell :is(.dash-pro-header,.snap-panel-head,.ga-card-header) {flex-wrap:wrap;gap:12px;}
 }
 @media(max-width:400px){.app-shell :is(.snap-grid,.ga-kpi-grid,.dash-kpi-grid) {grid-template-columns:minmax(0,1fr);}}
+
+/* Loading placeholders must remain visible on both application themes. */
+.app-shell :is(.skeleton,.skeleton-kpi) {
+  background:linear-gradient(90deg,var(--glass) 25%,var(--border) 50%,var(--glass) 75%);
+  background-size:600px 100%;
+}
