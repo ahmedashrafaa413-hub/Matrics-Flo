@@ -32,7 +32,6 @@ function ThemeToggle() {
 
   useEffect(() => {
     const stored = localStorage.getItem("mf-theme");
-    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
     const dark = stored === "dark";
     setIsDark(dark);
     document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
@@ -55,12 +54,6 @@ function ThemeToggle() {
 
 const channels = [
   {label:"Optimization",href:"/intelligence",Icon:BrainCircuit},
-  {
-    labelKey: "navigation.analytics",
-    href: "/analytics",
-    Icon: BrainCircuit,
-    badge: "AI",
-  },
   {
     labelKey: "navigation.performance",
     href: "/performance-overview",
