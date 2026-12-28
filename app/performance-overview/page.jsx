@@ -1,7 +1,7 @@
 "use client";
 
 import PlatformLogo from "../../components/PlatformLogo";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import {
   LayoutDashboard,
   CalendarDays,
@@ -27,7 +27,12 @@ import {
 } from "lucide-react";
 import { apiGet } from "../../lib/api";
 import { getSetting, saveSetting } from "../../lib/storage";
-import { formatSAR, formatNumber, formatROAS } from "../../lib/currency";
+import { formatSAR as rawFormatSAR, formatNumber as rawFormatNumber, formatROAS as rawFormatROAS } from "../../lib/currency";
+import { createRequestGate } from "../../lib/performanceAvailability.mjs";
+const availableMetric = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value));
+const formatSAR = value => availableMetric(value) ? rawFormatSAR(value) : "—";
+const formatNumber = value => availableMetric(value) ? rawFormatNumber(value) : "—";
+const formatROAS = value => availableMetric(value) ? rawFormatROAS(value) : "—";
 
 /* ─── Constants ─────────────────────────────────────────────────────────── */
 
@@ -92,6 +97,7 @@ function normalizeAccounts(response) {
 /* ─── Formatting helpers ────────────────────────────────────────────────── */
 
 function roasColor(value) {
+  if (!availableMetric(value)) return "var(--muted)";
   const roas = Number(value || 0);
   if (roas >= 5) return "var(--accent)";
   if (roas >= 2) return "#f7b84b";
@@ -99,6 +105,7 @@ function roasColor(value) {
 }
 
 function changePercent(currentValue, previousValue) {
+  if (!availableMetric(currentValue) || !availableMetric(previousValue)) return null;
   const current  = Number(currentValue  || 0);
   const previous = Number(previousValue || 0);
   if (!Number.isFinite(current) || !Number.isFinite(previous)) return null;
@@ -120,7 +127,7 @@ function formatUpdateTime(value) {
 function ChangeBadge({ current, previous }) {
   const change = changePercent(current, previous);
   if (change === null) {
-    return <span className="perf-change neutral">جديد</span>;
+    return <span className="perf-change neutral">لا تتوفر مقارنة</span>;
   }
   const direction = change > 0 ? "up" : change < 0 ? "down" : "neutral";
   const Icon =
@@ -356,6 +363,8 @@ export default function PerformanceOverviewPage() {
   const [hourlyMetric,      setHourlyMetric]      = useState("sales");
   const [hourlyLoading,     setHourlyLoading]     = useState(true);
 
+  const dataGate = useRef(createRequestGate());
+  const comparisonGate = useRef(createRequestGate());
   /* Data loaders */
   const loadAccounts = useCallback(async () => {
     setLoadingAccounts(true);
@@ -392,17 +401,20 @@ export default function PerformanceOverviewPage() {
   }, []);
 
   const loadData = useCallback(async () => {
+    const requestId = dataGate.current.begin();
+    setData(null);
     setLoadingData(true);
     setError("");
     try {
       const params = new URLSearchParams({ date_preset: datePreset, salla_currency: "SAR" });
       if (metaAccountId)     params.set("meta_account_id",     metaAccountId);
       if (snapchatAccountId) params.set("snapchat_account_id", snapchatAccountId);
-      setData(await apiGet(`/api/performance/overview?${params}`));
+      const result = await apiGet(`/api/performance/overview?${params}`);
+      if (dataGate.current.accepts(requestId)) setData(result);
     } catch (err) {
-      setError(err.message || "تعذر تحميل نظرة الأداء");
+      if (dataGate.current.accepts(requestId)) setError(err.message || "تعذر تحميل نظرة الأداء");
     } finally {
-      setLoadingData(false);
+      if (dataGate.current.accepts(requestId)) setLoadingData(false);
     }
   }, [datePreset, metaAccountId, snapchatAccountId]);
 
@@ -417,6 +429,8 @@ export default function PerformanceOverviewPage() {
   );
 
   const loadDailyComparison = useCallback(async () => {
+    const requestId = comparisonGate.current.begin();
+    setComparison(null);
     setComparisonLoading(true);
     const results = await Promise.allSettled([
       apiGet(performanceUrl("today")),
@@ -424,6 +438,7 @@ export default function PerformanceOverviewPage() {
       apiGet("/api/ga/overview?range=today"),
       apiGet("/api/ga/overview?range=yesterday"),
     ]);
+    if (!comparisonGate.current.accepts(requestId)) return;
     const val = (i) => (results[i].status === "fulfilled" ? results[i].value : null);
     setComparison({
       today:       val(0)?.summary  || null,
@@ -438,7 +453,7 @@ export default function PerformanceOverviewPage() {
     try {
       const res         = await apiGet("/api/ga/realtime");
       const activeUsers = res?.realtime?.rows?.[0]?.metricValues?.[0]?.value;
-      setLiveUsers(Number.isFinite(Number(activeUsers)) ? Number(activeUsers) : 0);
+      setLiveUsers(availableMetric(activeUsers) ? Number(activeUsers) : null);
     } catch {
       setLiveUsers(null);
     }
@@ -464,8 +479,8 @@ export default function PerformanceOverviewPage() {
 
   /* Effects */
   useEffect(() => { loadAccounts(); }, [loadAccounts]);
-  useEffect(() => { if (!loadingAccounts) loadData(); }, [loadingAccounts, loadData]);
-  useEffect(() => { if (!loadingAccounts) loadDailyComparison(); }, [loadingAccounts, loadDailyComparison]);
+  useEffect(() => { if (!loadingAccounts) loadData(); return () => dataGate.current.invalidate(); }, [loadingAccounts, loadData]);
+  useEffect(() => { if (!loadingAccounts) loadDailyComparison(); return () => comparisonGate.current.invalidate(); }, [loadingAccounts, loadDailyComparison]);
   useEffect(() => {
     loadRealtime();
     const id = window.setInterval(loadRealtime, 30_000);
@@ -651,13 +666,13 @@ export default function PerformanceOverviewPage() {
               label="متوسط قيمة الطلب"
               current={
                 Number(comparison?.today?.total_purchases)
-                  ? Number(comparison?.today?.total_sales || 0) /
+                  ? (availableMetric(comparison?.today?.total_sales) ? Number(comparison.today.total_sales) : NaN) /
                     Number(comparison.today.total_purchases)
                   : 0
               }
               previous={
                 Number(comparison?.yesterday?.total_purchases)
-                  ? Number(comparison?.yesterday?.total_sales || 0) /
+                  ? (availableMetric(comparison?.yesterday?.total_sales) ? Number(comparison.yesterday.total_sales) : NaN) /
                     Number(comparison.yesterday.total_purchases)
                   : 0
               }
@@ -668,7 +683,7 @@ export default function PerformanceOverviewPage() {
               label="معدل التحويل"
               current={comparison?.gaToday?.conversionRate}
               previous={comparison?.gaYesterday?.conversionRate}
-              formatter={(v) => `${Number(v || 0).toFixed(2)}%`}
+              formatter={(v) => availableMetric(v) ? `${Number(v).toFixed(2)}%` : "—"}
               unavailable={!comparison?.gaToday}
             />
 
@@ -718,7 +733,7 @@ export default function PerformanceOverviewPage() {
               value={formatSAR(summary.total_organic_sales)}
               values={metricValues.organic}
               color="var(--accent)"
-              hint="مبيعات سلة غير المنسوبة للإعلانات"
+              hint="غير مقاسة؛ يلزم مصدر إسناد موحد"
               Icon={Leaf}
             />
             <KPICard
@@ -726,7 +741,7 @@ export default function PerformanceOverviewPage() {
               value={formatSAR(summary.total_other_sales)}
               values={metricValues.other}
               color="#8b5cf6"
-              hint="أي مصادر أخرى مسجلة"
+              hint="غير مقاسة في التقرير الحالي"
               Icon={Layers}
             />
             <KPICard
@@ -739,8 +754,8 @@ export default function PerformanceOverviewPage() {
               platform="snapchat"
             />
             <KPICard
-              label="العائد التسويقي"
-              value={`${(Number(summary.actual_roas || 0) * 100).toFixed(0)}%`}
+              label="كفاءة الإنفاق MER"
+              value={formatROAS(summary.actual_roas)}
               values={metricValues.roas}
               color={roasColor(summary.actual_roas)}
               hint="إجمالي المبيعات ÷ الإنفاق الإعلاني"

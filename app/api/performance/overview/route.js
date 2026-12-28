@@ -3,6 +3,7 @@ import { getActiveWorkspace } from "../../../../lib/workspace";
 import { trustedPerformanceOrigin, workspaceCookie } from "../../../../lib/performanceRequest.mjs";
 import { safeNumber, safeDivide, toSAR } from "../../../../lib/currency";
 import { buildPerformanceSummary } from "../../../../lib/performanceSummary.mjs";
+import { sourceAvailability, applyPerformanceAvailability } from "../../../../lib/performanceAvailability.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -79,22 +80,23 @@ async function fetchJson(url, request, timeoutMs = 20000) {
 function normalizeSource({
   source,
   type = "ads",
-  spend = 0,
+  spend = null,
   spendCurrency = "SAR",
-  clicks = 0,
-  purchases = 0,
-  sales = 0,
+  clicks = null,
+  purchases = null,
+  sales = null,
   salesCurrency = "SAR",
-  impressions = 0
+  impressions = null
 }) {
-  const spendOriginal = safeNumber(spend);
-  const salesOriginal = safeNumber(sales);
+  const metric = value => value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? null : Number(value);
+  const spendOriginal = metric(spend);
+  const salesOriginal = metric(sales);
 
-  const spendSAR = toSAR(spendOriginal, spendCurrency);
-  const salesSAR = toSAR(salesOriginal, salesCurrency);
+  const spendSAR = spendOriginal === null ? null : toSAR(spendOriginal, spendCurrency);
+  const salesSAR = salesOriginal === null ? null : toSAR(salesOriginal, salesCurrency);
 
-  const normalizedClicks = safeNumber(clicks);
-  const normalizedPurchases = safeNumber(purchases);
+  const normalizedClicks = metric(clicks);
+  const normalizedPurchases = metric(purchases);
 
   return {
     source,
@@ -106,16 +108,16 @@ function normalizeSource({
     spend_currency: spendCurrency,
 
     clicks: normalizedClicks,
-    impressions: safeNumber(impressions),
+    impressions: metric(impressions),
     purchases: normalizedPurchases,
 
-    cost_per_purchase: safeDivide(spendSAR, normalizedPurchases),
+    cost_per_purchase: spendSAR !== null && normalizedPurchases > 0 ? spendSAR / normalizedPurchases : null,
 
     sales: salesSAR,
     sales_original: salesOriginal,
     sales_currency: salesCurrency,
 
-    roas: safeDivide(salesSAR, spendSAR)
+    roas: salesSAR !== null && spendSAR > 0 ? salesSAR / spendSAR : null
   };
 }
 
@@ -231,10 +233,10 @@ async function buildOverview(request) {
         spend: summary.spend,
         spendCurrency:
           summary.currency || summary.account_currency || metaCurrency,
-        clicks: summary.clicks || summary.inline_link_clicks,
+        clicks: summary.clicks ?? summary.inline_link_clicks,
         impressions: summary.impressions,
         purchases: summary.purchases,
-        sales: summary.purchase_value || summary.revenue,
+        sales: summary.purchase_value ?? summary.revenue,
         salesCurrency:
           summary.currency || summary.account_currency || metaCurrency
       })
@@ -276,10 +278,10 @@ async function buildOverview(request) {
         spend: summary.spend,
         spendCurrency:
           summary.currency || summary.account_currency || snapchatCurrency,
-        clicks: summary.swipes || summary.clicks,
+        clicks: summary.swipes ?? summary.clicks,
         impressions: summary.impressions,
         purchases: summary.purchases,
-        sales: summary.revenue || summary.purchase_value,
+        sales: summary.revenue ?? summary.purchase_value,
         salesCurrency:
           summary.currency || summary.account_currency || snapchatCurrency
       })
@@ -312,40 +314,15 @@ async function buildOverview(request) {
   const sallaSummary = getSallaSummary(sallaResult);
 
   const sallaTotalSales =
-    safeNumber(sallaSummary.total_sales) ||
-    safeNumber(sallaSummary.sales) ||
-    safeNumber(sallaSummary.revenue);
+    safeNumber(sallaSummary.total_sales ?? sallaSummary.sales ?? sallaSummary.revenue);
 
   const sallaOrders =
-    safeNumber(sallaSummary.total_orders) ||
-    safeNumber(sallaSummary.orders) ||
-    safeNumber(sallaSummary.purchases);
+    safeNumber(sallaSummary.total_orders ?? sallaSummary.orders ?? sallaSummary.purchases);
 
   const sallaSalesSAR = toSAR(sallaTotalSales, sallaCurrency);
 
-  const adsSalesSAR = sources
-    .filter((row) => row.type === "ads")
-    .reduce((sum, row) => sum + safeNumber(row.sales), 0);
-
-  const adsPurchases = sources
-    .filter((row) => row.type === "ads")
-    .reduce((sum, row) => sum + safeNumber(row.purchases), 0);
-
-  const organicSalesSAR = Math.max(sallaSalesSAR - adsSalesSAR, 0);
-  const organicOrders = Math.max(sallaOrders - adsPurchases, 0);
-
-  sources.push(
-    normalizeSource({
-      source: "Salla Organic / Other",
-      type: "organic",
-      spend: 0,
-      spendCurrency: "SAR",
-      clicks: 0,
-      purchases: organicOrders,
-      sales: organicSalesSAR,
-      salesCurrency: "SAR"
-    })
-  );
+  // Organic/other revenue is not measurable by subtracting overlapping platform attribution.
+  sources.push(normalizeSource({ source: "Salla Organic / Other", type: "organic" }));
 
   const totalAdsSpendSAR = sources
     .filter((row) => row.type === "ads")
@@ -378,22 +355,25 @@ async function buildOverview(request) {
 
   const rows = [...sources, totalRow];
 
+  const states = {
+    "Meta Ads": sourceAvailability(metaResult, Boolean(metaAccountId)),
+    "Snapchat Ads": sourceAvailability(snapResult, Boolean(snapchatAccountId)),
+    "Salla": sourceAvailability(sallaResult)
+  };
+  const valid = value => value !== undefined && value !== null && value !== "" && Number.isFinite(Number(value));
+  const salesAvailable = states.Salla === "complete" && valid(sallaSummary.total_sales ?? sallaSummary.sales ?? sallaSummary.revenue);
+  const purchasesAvailable = states.Salla === "complete" && valid(sallaSummary.total_orders ?? sallaSummary.orders ?? sallaSummary.purchases);
+  const availability = applyPerformanceAvailability(buildPerformanceSummary(rows, {
+    actualSalesAvailable: sallaResult.success, actualSales: sallaSalesSAR, actualPurchases: sallaOrders
+  }), rows, states, { salesAvailable, purchasesAvailable });
+  const complete = salesAvailable && purchasesAvailable && availability.summary.total_ads_spend !== null && availability.summary.total_ads_sales !== null && Object.values(states).every(state => state === "complete" || state === "not_selected");
   return NextResponse.json({
-    success: true,
-    version: "performance-overview-v3-cookie-forwarding-sar",
-    base_currency: "SAR",
-    date_preset: datePreset,
-    exchange_rates: {
-      USD_SAR: 3.75
-    },
-    summary: buildPerformanceSummary(rows, {
-      actualSalesAvailable: sallaResult.success,
-      actualSales: sallaSalesSAR,
-      actualPurchases: sallaOrders
-    }),
-    sources: rows,
-    debug,
-    note: null
+    success: true, data_status: complete ? "complete" : "partial",
+    version: "performance-overview-v4-availability",
+    base_currency: "SAR", date_preset: datePreset,
+    exchange_rates: { USD_SAR: 3.75 },
+    ...availability, source_status: states, debug,
+    note: "التقرير يشمل الحسابات المختارة من Meta وSnapchat فقط. المبيعات العضوية غير مقاسة؛ مبيعات المنصات قد تتداخل في الإسناد." + (complete ? "" : " بعض البيانات غير متاحة أو غير مكتملة.")
   });
 }
 
