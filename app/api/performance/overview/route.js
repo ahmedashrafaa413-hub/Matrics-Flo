@@ -6,6 +6,7 @@ import { buildPerformanceSummary } from "../../../../lib/performanceSummary.mjs"
 import { sourceAvailability, applyPerformanceAvailability } from "../../../../lib/performanceAvailability.mjs";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 function getBaseUrl(request) {
   return trustedPerformanceOrigin();
@@ -209,10 +210,13 @@ async function buildOverview(request) {
     request
   );
 
-  const [metaResult, snapResult, sallaResult] = await Promise.all([
-    metaPromise,
-    snapPromise,
-    sallaPromise
+  const spendParams = new URLSearchParams({ date_preset: datePreset });
+  for (const key of ["meta_account_id", "snapchat_account_id", "tiktok_account_id", "google_ads_account_id", "google_manager_id"]) {
+    if (searchParams.get(key)) spendParams.set(key, searchParams.get(key));
+  }
+  const [metaResult, snapResult, sallaResult, spendResult] = await Promise.all([
+    metaPromise, snapPromise, sallaPromise,
+    fetchJson(baseUrl + "/api/performance/spend?" + spendParams, request, 35000)
   ]);
 
   if (metaAccountId) {
@@ -367,13 +371,34 @@ async function buildOverview(request) {
     actualSalesAvailable: sallaResult.success, actualSales: sallaSalesSAR, actualPurchases: sallaOrders
   }), rows, states, { salesAvailable, purchasesAvailable });
   const complete = salesAvailable && purchasesAvailable && availability.summary.total_ads_spend !== null && availability.summary.total_ads_sales !== null && Object.values(states).every(state => state === "complete" || state === "not_selected");
+  const liveSpend = spendResult.success ? spendResult.data : null;
+  const spendRows = liveSpend?.rows || ["Meta Ads", "Snapchat Ads", "TikTok Ads", "Google Ads"].map(source => ({ source, spend: null, data_status: "unavailable", error: "تعذر تحميل الصرف" }));
+  const finalRows = availability.sources.filter(row => row.type !== "total");
+  for (const spend of spendRows) {
+    let row = finalRows.find(row => row.source === spend.source);
+    if (!row) { row = { source: spend.source, type: "ads", sales: null, purchases: null, clicks: null, impressions: null, cost_per_purchase: null, roas: null }; finalRows.push(row); }
+    if (spend.source === "Snapchat Ads" && (!snapResult.data?.last_synced_at || Math.abs(Number(row.spend || 0) - Number(spend.spend || 0)) > 0.02)) {
+      for (const metric of ["sales", "purchases", "clicks", "impressions", "cost_per_purchase", "roas"]) row[metric] = null;
+    }
+    Object.assign(row, { spend: spend.spend, spend_original: spend.spend_original, spend_currency: spend.spend_currency,
+      currency: "SAR", account_id: spend.account_id, account_name: spend.account_name, spend_status: spend.data_status, spend_error: spend.error,
+      timezone: spend.timezone, fetched_at: spend.fetched_at });
+  }
+  const spendTotals = liveSpend?.totals || { available: null, total: null, complete: false, included: [], missing: ["meta", "snapchat", "tiktok", "google_ads"] };
+  const finalSummary = { ...availability.summary, total_ads_spend: spendTotals.total, available_ads_spend: spendTotals.available,
+    total_ads_sales: null, platform_attributed_sales: null, ads_roas: null, total_clicks: null,
+    actual_roas: salesAvailable && spendTotals.total > 0 ? sallaSalesSAR / spendTotals.total : null,
+    cost_per_purchase: purchasesAvailable && sallaOrders > 0 && spendTotals.total !== null ? spendTotals.total / sallaOrders : null };
+  finalRows.push({ source: "Total", type: "total", currency: "SAR", spend: spendTotals.available, spend_status: spendTotals.complete ? "complete" : "partial",
+    sales: finalSummary.total_sales, purchases: finalSummary.total_purchases, clicks: null, roas: finalSummary.actual_roas, cost_per_purchase: finalSummary.cost_per_purchase });
   return NextResponse.json({
-    success: true, data_status: complete ? "complete" : "partial",
+    success: true, data_status: complete && spendTotals.complete ? "complete" : "partial",
     version: "performance-overview-v4-availability",
     base_currency: "SAR", date_preset: datePreset,
     exchange_rates: { USD_SAR: 3.75 },
-    ...availability, source_status: states, debug,
-    note: "التقرير يشمل الحسابات المختارة من Meta وSnapchat فقط. المبيعات العضوية غير مقاسة؛ مبيعات المنصات قد تتداخل في الإسناد." + (complete ? "" : " بعض البيانات غير متاحة أو غير مكتملة.")
+    summary: finalSummary, sources: finalRows, source_status: states, debug,
+    spend_totals: spendTotals, spend_sources: spendRows,
+    note: "الصرف يعرض Meta وSnapchat وTikTok وGoogle Ads بالريال. التحويل: USD × 3.75، وSAR دون تحويل؛ العملات الأخرى تحتاج سعرًا معتمدًا. تواريخ الفترة حسب توقيت الحساب لكل منصة. مبيعات الإعلانات الإجمالية غير مكتملة لحين دعم تحويلات كل المنصات." + (spendTotals.complete ? "" : " مجموع الصرف المتاح جزئي؛ راجع الحسابات والمنصات المستبعدة.")
   });
 }
 
