@@ -25,7 +25,7 @@ export default function GoogleAdsConnection() {
   const list = async () => {
     setBusy(true); setError(""); setAccounts(null);
     try { const result = await apiGet("/api/google-ads/accounts"); setAccounts(result.data); }
-    catch { setError(ar ? "تعذر جلب الحسابات. راجع صلاحيات جوجل واعتماد Developer Token." : "Account discovery failed. Check Google access and developer token approval."); }
+    catch { setError(ar ? "تعذر جلب الحسابات. راجع صلاحيات جوجل ومستوى وصول مشروع Google Cloud." : "Account discovery failed. Check Google access and the Cloud project API access level."); }
     finally { setBusy(false); }
   };
   const disconnect = async () => {
