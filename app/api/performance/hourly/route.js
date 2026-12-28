@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "../../../../lib/serverAuth";
-import { createSupabaseAdminClient } from "../../../../lib/supabaseServer";
+import { fetchSallaOrders } from "../../../../lib/sallaLive.mjs";
+import { sallaHourly } from "../../../../lib/storePerformance.mjs";
 import { getActiveWorkspace } from "../../../../lib/workspace";
 import { getSallaConnection } from "../../../../lib/sallaToken";
 import { getGaConnection } from "../../../../lib/gaToken";
@@ -32,10 +33,10 @@ function hourPart(value) {
 function emptyHours() {
   return Array.from({ length: 24 }, (_, hour) => ({
     hour,
-    today_sales: 0,
-    yesterday_sales: 0,
-    today_orders: 0,
-    yesterday_orders: 0,
+    today_sales: null,
+    yesterday_sales: null,
+    today_orders: null,
+    yesterday_orders: null,
     today_sessions: 0,
     yesterday_sessions: 0,
     today_conversions: 0,
@@ -47,32 +48,10 @@ async function loadSalla(request, rows, today, yesterday) {
   const { workspace, connection } = await getSallaConnection(request);
   if (!connection) return { success: false, error: "NOT_CONNECTED" };
 
-  const admin = createSupabaseAdminClient();
-  const todayRange = getRiyadhDateRange("today");
-  const yesterdayRange = getRiyadhDateRange("yesterday");
-  const { data, error } = await admin
-    .from("salla_orders")
-    .select("order_id,total_amount,order_date")
-    .eq("workspace_id", workspace.id)
-    .gte("order_date", yesterdayRange.fromTimestamp)
-    .lt("order_date", todayRange.toExclusiveTimestamp);
-
-  if (error) throw new Error(error.message);
-
-  for (const order of data || []) {
-    const date = datePart(order.order_date);
-    const hour = hourPart(order.order_date);
-    if (!Number.isInteger(hour) || !rows[hour]) continue;
-    if (date === today) {
-      rows[hour].today_sales += Number(order.total_amount || 0);
-      rows[hour].today_orders += 1;
-    } else if (date === yesterday) {
-      rows[hour].yesterday_sales += Number(order.total_amount || 0);
-      rows[hour].yesterday_orders += 1;
-    }
-  }
-
-  return { success: true, fetched_at: new Date().toISOString() };
+  const result = await fetchSallaOrders({ accessToken: connection.access_token, since: yesterday, until: today, timeBudgetMs: 35000 });
+  const hours = sallaHourly(result.orders, { today, yesterday, complete: result.complete });
+  for (const row of hours) Object.assign(rows[row.hour], row);
+  return { success: result.complete, complete: result.complete, error: result.complete ? null : "تقرير سلة بالساعة جزئي", fetched_at: new Date().toISOString() };
 }
 
 async function loadGa(request, rows, today, yesterday) {

@@ -1,70 +1,18 @@
 import { NextResponse } from "next/server";
-import { createSupabaseAdminClient } from "../../../../lib/supabaseServer";
-import { requireUser } from "../../../../lib/serverAuth";
 import { getSallaConnection } from "../../../../lib/sallaToken";
-import { getRiyadhDateRange } from "../../../../lib/riyadhDateRange.mjs";
-
+import { fetchSallaOrders } from "../../../../lib/sallaLive.mjs";
+import { storePerformance } from "../../../../lib/storePerformance.mjs";
+import { spendRange } from "../../../../lib/unifiedSpend.mjs";
 export const dynamic = "force-dynamic";
-
+export const maxDuration = 60;
 export async function GET(request) {
   try {
-    await requireUser(request);
-  } catch (authError) {
-    return NextResponse.json(
-      { success: false, error: authError.message || "Unauthorized" },
-      { status: authError.status || 401 }
-    );
-  }
-
-  const { searchParams } = new URL(request.url);
-  const datePreset = searchParams.get("date_preset") || "last_30d";
-
-  const { workspace, connection } = await getSallaConnection(request);
-
-  if (!connection) {
-    return NextResponse.json(
-      { success: false, error: "NOT_CONNECTED" },
-      { status: 401 }
-    );
-  }
-
-  const admin = createSupabaseAdminClient();
-
-  // Build date-filtered query
-  const { from, to, fromTimestamp, toExclusiveTimestamp } =
-    getRiyadhDateRange(datePreset);
-
-  let query = admin
-    .from("salla_orders")
-    .select("order_id,total_amount,currency,order_status,order_date")
-    .eq("workspace_id", workspace.id);
-
-  if (datePreset !== "maximum") {
-    query = query
-      .gte("order_date", fromTimestamp)
-      .lt("order_date", toExclusiveTimestamp);
-  }
-
-  const { data: orders, error } = await query;
-
-  if (error) {
-    return NextResponse.json({ success: false, error }, { status: 500 });
-  }
-
-  const totalOrders   = orders?.length || 0;
-  const totalRevenue  = (orders || []).reduce((s, o) => s + Number(o.total_amount || 0), 0);
-  const averageOrderValue = totalOrders ? totalRevenue / totalOrders : 0;
-
-  return NextResponse.json({
-    success: true,
-    store_name: connection?.account_name || "Salla Store",
-    merchant_id: connection?.metadata?.merchant_id || null,
-    date_preset: datePreset,
-    date_range: { from, to },
-    total_orders: totalOrders,
-    total_revenue: totalRevenue,
-    average_order_value: averageOrderValue,
-    currency: orders?.[0]?.currency || "SAR",
-    orders: orders || []
-  });
+    const { connection } = await getSallaConnection(request);
+    if (!connection?.access_token) return NextResponse.json({ success: false, error: "NOT_CONNECTED" }, { status: 401 });
+    const preset = new URL(request.url).searchParams.get("date_preset") || "last_30d";
+    const range = spendRange(preset);
+    const result = await fetchSallaOrders({ accessToken: connection.access_token, ...range, timeBudgetMs: 35000 });
+    const summary = storePerformance(result.orders, { ...range, complete: result.complete, currency: connection.account_currency || "SAR" });
+    return NextResponse.json({ ...summary, store_name: connection.account_name || "Salla", pages_fetched: result.pages }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) { return NextResponse.json({ success: false, error: "تعذر جلب طلبات سلة المباشرة؛ راجع الاتصال" }, { status: error.status || 502 }); }
 }

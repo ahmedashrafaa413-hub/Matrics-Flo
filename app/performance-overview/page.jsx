@@ -49,7 +49,7 @@ const DATE_OPTIONS = [
 const TABS = [
   { key: "all",     label: "الكل" },
   { key: "ads",     label: "الإعلانات" },
-  { key: "organic", label: "العضوي" },
+  
   { key: "other",   label: "أخرى" },
 ];
 
@@ -699,7 +699,7 @@ export default function PerformanceOverviewPage() {
               unavailable={!comparison?.gaToday}
             />
             <ComparisonMetric
-              label="إجمالي المبيعات"
+              label="مبيعات المتجر — سلة"
               current={comparison?.today?.total_sales}
               previous={comparison?.yesterday?.total_sales}
               formatter={formatSAR}
@@ -780,7 +780,7 @@ export default function PerformanceOverviewPage() {
               value={formatSAR(summary.total_sales)}
               values={metricValues.total}
               color="#2870ff"
-              hint="مبيعات سلة من كل المصادر"
+              hint={data?.store?.complete ? "مباشر من سلة؛ بعد استبعاد الملغي والمسترجع" : data?.store?.error || "جاري جلب طلبات سلة المباشرة"}
               Icon={TrendingUp}
               platform="total"
             />
@@ -789,24 +789,24 @@ export default function PerformanceOverviewPage() {
               value={formatSAR(summary.total_ads_sales)}
               values={metricValues.ads}
               color="var(--meta)"
-              hint="المبيعات المنسوبة لمنصات الإعلانات"
+              hint="مبيعات منسوبة للمنصات؛ قد تتداخل بينها"
               Icon={Megaphone}
               platform="meta"
             />
             <KPICard
-              label="المبيعات العضوية"
-              value={formatSAR(summary.total_organic_sales)}
+              label="طلبات المتجر — سلة"
+              value={formatNumber(summary.total_purchases)}
               values={metricValues.organic}
               color="var(--accent)"
-              hint="غير مقاسة؛ يلزم مصدر إسناد موحد"
+              hint="طلبات المتجر الفعلية من جميع مصادر الزيارات"
               Icon={Leaf}
             />
             <KPICard
-              label="مبيعات أخرى"
-              value={formatSAR(summary.total_other_sales)}
+              label="متوسط قيمة الطلب — سلة"
+              value={formatSAR(summary.average_order_value)}
               values={metricValues.other}
               color="#8b5cf6"
-              hint="غير مقاسة في التقرير الحالي"
+              hint="مبيعات سلة ÷ عدد الطلبات غير الملغاة"
               Icon={Layers}
             />
             <KPICard
@@ -924,9 +924,9 @@ export default function PerformanceOverviewPage() {
                   <th>المصدر</th>
                   <th>الإنفاق</th>
                   <th>النقرات</th>
-                  <th>المشتريات</th>
+                  <th>المشتريات المنسوبة</th>
                   <th>تكلفة الشراء</th>
-                  <th>المبيعات</th>
+                  <th>المبيعات المنسوبة</th>
                   <th>ROAS</th>
                 </tr>
               </thead>
@@ -938,13 +938,13 @@ export default function PerformanceOverviewPage() {
                   >
                     <td>
                       <SourceIcon source={row.source} />
-                      <span>{row.source === "Total" ? (data?.spend_totals?.complete ? "الإجمالي" : "المجموع المتاح — جزئي") : row.source}</span>
+                      <span title={row.attribution || ""}>{row.source === "Total" ? (data?.spend_totals?.complete ? "الإجمالي" : "المجموع المتاح — جزئي") : row.source}</span>
                     </td>
                     <td>{formatSAR(row.spend)}{row.type === "ads" && <small style={{ display: "block", color: "var(--muted)", marginTop: 4 }}>{row.spend_status === "complete" ? "مباشر" : row.spend_error || "غير متاح"}</small>}</td>
                     <td>{formatNumber(row.clicks)}</td>
                     <td>{formatNumber(row.purchases)}</td>
                     <td>{formatSAR(row.cost_per_purchase)}</td>
-                    <td>{formatSAR(row.sales)}</td>
+                    <td>{formatSAR(row.sales)}{row.type === "ads" && row.metrics_status !== "complete" && <small style={{ display: "block", color: "var(--muted)" }}>{row.metrics_error || "تعذر جلب مؤشرات التحويل"}</small>}</td>
                     <td style={{ color: roasColor(row.roas) }}>
                       {formatROAS(row.roas)}
                     </td>
