@@ -169,6 +169,7 @@ function SourceIcon({ source }) {
   if (name.includes("snapchat")) return <span className="perf-source-icon snapchat"><PlatformLogo platform="snapchat" size={18}/></span>;
   if (name.includes("salla"))    return <span className="perf-source-icon salla"><PlatformLogo platform="salla" size={18}/></span>;
   if (name.includes("tiktok")) return <PlatformLogo platform="tiktok" size={18}/>;
+  if (name.includes("google ads")) return <PlatformLogo platform="google-ads" size={18}/>;
   if (name.includes("ga4") || name.includes("google analytics")) return <PlatformLogo platform="ga4" size={18}/>;
   if (name.includes("shopify")) return <PlatformLogo platform="shopify" size={18}/>;
   if (name.includes("total"))    return <span className="perf-source-icon total"><Sigma size={14} /></span>;
@@ -349,9 +350,14 @@ export default function PerformanceOverviewPage() {
   const [snapchatAccounts,  setSnapchatAccounts]  = useState([]);
   const [metaAccountId,     setMetaAccountId]     = useState("");
   const [snapchatAccountId, setSnapchatAccountId] = useState("");
+  const [tiktokAccounts, setTiktokAccounts] = useState([]);
+  const [googleAccounts, setGoogleAccounts] = useState([]);
+  const [tiktokAccountId, setTiktokAccountId] = useState("");
+  const [googleAccountId, setGoogleAccountId] = useState("");
+  const [googleManagerId, setGoogleManagerId] = useState("");
   const [data,              setData]              = useState(null);
   const [activeTab,         setActiveTab]         = useState("all");
-  const [showFilters,       setShowFilters]       = useState(false);
+  const [showFilters,       setShowFilters]       = useState(true);
   const [loadingAccounts,   setLoadingAccounts]   = useState(true);
   const [loadingData,       setLoadingData]       = useState(false);
   const [error,             setError]             = useState("");
@@ -370,13 +376,28 @@ export default function PerformanceOverviewPage() {
     setLoadingAccounts(true);
     setAccountsError("");
     try {
-      const [metaRes, snapRes] = await Promise.allSettled([
+      const [metaRes, snapRes, tiktokRes, googleRes] = await Promise.allSettled([
         apiGet("/api/meta/accounts"),
         apiGet("/api/snapchat/accounts"),
+        apiGet("/api/tiktok/accounts", { timeoutMs: 25000 }),
+        apiGet("/api/google-ads/reporting-accounts", { timeoutMs: 45000 }),
       ]);
       const nextMeta     = metaRes.status === "fulfilled" ? normalizeAccounts(metaRes.value)  : [];
       const nextSnapchat = snapRes.status === "fulfilled" ? normalizeAccounts(snapRes.value)  : [];
+      const nextTiktok = tiktokRes.status === "fulfilled" ? normalizeAccounts(tiktokRes.value) : [];
+      const nextGoogle = googleRes.status === "fulfilled" ? normalizeAccounts(googleRes.value).filter(account => !account.manager) : [];
+      setTiktokAccounts(nextTiktok); setGoogleAccounts(nextGoogle);
+      const savedTiktok = getSetting("primary_tiktok_account", "");
+      const savedGoogle = getSetting("primary_google_ads_account", "");
+      const tt = nextTiktok.find(account => getAccountId(account) === savedTiktok);
+      const gg = nextGoogle.find(account => getAccountId(account) === savedGoogle);
+      setTiktokAccountId(tt ? getAccountId(tt) : "");
+      setGoogleAccountId(gg ? getAccountId(gg) : "");
+      setGoogleManagerId(gg?.manager_id || "");
       const errors       = [];
+      if (tiktokRes.status === "rejected") errors.push("TikTok: تعذر جلب الحسابات");
+      if (googleRes.status === "rejected") errors.push("Google Ads: راجع اتصال API ومستوى الوصول");
+      if (googleRes.status === "fulfilled" && googleRes.value.incomplete) errors.push("Google Ads: اكتشاف بعض الحسابات غير مكتمل");
       if (metaRes.status === "rejected") errors.push(`Meta: ${metaRes.reason?.message || "تعذر التحميل"}`);
       if (snapRes.status === "rejected") errors.push(`Snapchat: ${snapRes.reason?.message || "تعذر التحميل"}`);
 
@@ -409,6 +430,9 @@ export default function PerformanceOverviewPage() {
       const params = new URLSearchParams({ date_preset: datePreset, salla_currency: "SAR" });
       if (metaAccountId)     params.set("meta_account_id",     metaAccountId);
       if (snapchatAccountId) params.set("snapchat_account_id", snapchatAccountId);
+      if (tiktokAccountId) params.set("tiktok_account_id", tiktokAccountId);
+      if (googleAccountId) params.set("google_ads_account_id", googleAccountId);
+      if (googleManagerId) params.set("google_manager_id", googleManagerId);
       const result = await apiGet(`/api/performance/overview?${params}`);
       if (dataGate.current.accepts(requestId)) setData(result);
     } catch (err) {
@@ -416,16 +440,19 @@ export default function PerformanceOverviewPage() {
     } finally {
       if (dataGate.current.accepts(requestId)) setLoadingData(false);
     }
-  }, [datePreset, metaAccountId, snapchatAccountId]);
+  }, [datePreset, metaAccountId, snapchatAccountId, tiktokAccountId, googleAccountId, googleManagerId]);
 
   const performanceUrl = useCallback(
     (preset) => {
       const params = new URLSearchParams({ date_preset: preset, salla_currency: "SAR" });
       if (metaAccountId)     params.set("meta_account_id",     metaAccountId);
       if (snapchatAccountId) params.set("snapchat_account_id", snapchatAccountId);
+      if (tiktokAccountId) params.set("tiktok_account_id", tiktokAccountId);
+      if (googleAccountId) params.set("google_ads_account_id", googleAccountId);
+      if (googleManagerId) params.set("google_manager_id", googleManagerId);
       return `/api/performance/overview?${params}`;
     },
-    [metaAccountId, snapchatAccountId]
+    [metaAccountId, snapchatAccountId, tiktokAccountId, googleAccountId, googleManagerId]
   );
 
   const loadDailyComparison = useCallback(async () => {
@@ -608,6 +635,22 @@ export default function PerformanceOverviewPage() {
             </select>
           </label>
 
+          <label><span>حساب TikTok</span>
+            <select value={tiktokAccountId} disabled={loadingAccounts} onChange={event => { setTiktokAccountId(event.target.value); saveSetting("primary_tiktok_account", event.target.value); }}>
+              <option value="">اختر حساب TikTok</option>
+              {tiktokAccounts.map(account => <option key={getAccountId(account)} value={getAccountId(account)}>{getAccountName(account)} — {account.currency || "عملة غير معروفة"}</option>)}
+            </select>
+          </label>
+          <label><span>حساب Google Ads</span>
+            <select value={googleAccountId} disabled={loadingAccounts} onChange={event => {
+              setGoogleAccountId(event.target.value); saveSetting("primary_google_ads_account", event.target.value);
+              setGoogleManagerId(googleAccounts.find(account => getAccountId(account) === event.target.value)?.manager_id || "");
+            }}>
+              <option value="">اختر حساب Google Ads</option>
+              {googleAccounts.map(account => <option key={getAccountId(account)} value={getAccountId(account)}>{getAccountName(account)} — {account.currency || "تحقق من الوصول"}</option>)}
+            </select>
+          </label>
+
           <button
             type="button"
             onClick={loadAccounts}
@@ -705,6 +748,28 @@ export default function PerformanceOverviewPage() {
       {/* Main content card */}
       <section className="perf-content-card">
 
+        <section aria-label="صرف المنصات بالريال" style={{ marginBottom: 20 }}>
+          <h2 style={{ fontSize: 18, marginBottom: 12 }}>صرف كل منصة — ريال سعودي</h2>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12 }}>
+            {(data?.spend_sources || [
+              { key: "meta", source: "Meta Ads" }, { key: "snapchat", source: "Snapchat Ads" },
+              { key: "tiktok", source: "TikTok Ads" }, { key: "google_ads", source: "Google Ads" }
+            ]).map(row => <article key={row.key} className="glass-card" style={{ padding: 16 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}><SourceIcon source={row.source} /><strong>{row.source}</strong></div>
+              <div style={{ fontSize: 24, fontWeight: 700, marginTop: 12 }}>{loadingData ? "…" : formatSAR(row.spend)}</div>
+              <small style={{ display: "block", color: "var(--muted)", marginTop: 8 }}>{row.account_name || row.account_id || "لم يتم اختيار حساب"}</small>
+              <small style={{ display: "block", color: row.data_status === "complete" ? "var(--green)" : "var(--gold)", marginTop: 6 }}>
+                {loadingData ? "جاري جلب الصرف…" : row.data_status === "complete" ? "صرف مباشر — مدرج في المجموع" : row.error || "غير متاح"}
+              </small>
+              {row.spend_currency && <small style={{ display: "block", color: "var(--muted)", marginTop: 6 }}>العملة الأصلية: {row.spend_currency} {row.spend_original ?? "—"}</small>}
+            </article>)}
+          </div>
+          <div className="glass-card" style={{ padding: 16, marginTop: 12, display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 12 }}>
+            <strong>{data?.spend_totals?.complete ? "إجمالي صرف المنصات الأربع" : "مجموع الصرف المتاح — غير مكتمل"}</strong>
+            <strong style={{ fontSize: 24 }}>{loadingData ? "…" : formatSAR(data?.spend_totals?.available)}</strong>
+          </div>
+        </section>
+
         {/* KPI grid */}
         {loadingData ? (
           <KPISkeleton />
@@ -745,11 +810,11 @@ export default function PerformanceOverviewPage() {
               Icon={Layers}
             />
             <KPICard
-              label="إجمالي الإنفاق الإعلاني"
-              value={formatSAR(summary.total_ads_spend)}
+              label={data?.spend_totals?.complete ? "إجمالي الإنفاق الإعلاني" : "مجموع الإنفاق المتاح"}
+              value={formatSAR(data?.spend_totals?.available)}
               values={metricValues.spend}
               color="var(--snap)"
-              hint="Meta وSnapchat موحدان بالريال"
+              hint={data?.spend_totals?.complete ? "Meta + Snapchat + TikTok + Google Ads" : "مجموع جزئي؛ راجع حالة كل منصة بالأعلى"}
               Icon={BadgeDollarSign}
               platform="snapchat"
             />
@@ -873,9 +938,9 @@ export default function PerformanceOverviewPage() {
                   >
                     <td>
                       <SourceIcon source={row.source} />
-                      <span>{row.source === "Total" ? "الإجمالي" : row.source}</span>
+                      <span>{row.source === "Total" ? (data?.spend_totals?.complete ? "الإجمالي" : "المجموع المتاح — جزئي") : row.source}</span>
                     </td>
-                    <td>{formatSAR(row.spend)}</td>
+                    <td>{formatSAR(row.spend)}{row.type === "ads" && <small style={{ display: "block", color: "var(--muted)", marginTop: 4 }}>{row.spend_status === "complete" ? "مباشر" : row.spend_error || "غير متاح"}</small>}</td>
                     <td>{formatNumber(row.clicks)}</td>
                     <td>{formatNumber(row.purchases)}</td>
                     <td>{formatSAR(row.cost_per_purchase)}</td>
