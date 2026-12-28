@@ -51,7 +51,7 @@ async function loadSalla(request, rows, today, yesterday) {
   const result = await fetchSallaOrders({ accessToken: connection.access_token, since: yesterday, until: today, timeBudgetMs: 35000 });
   const hours = sallaHourly(result.orders, { today, yesterday, complete: result.complete });
   for (const row of hours) Object.assign(rows[row.hour], row);
-  return { success: result.complete, complete: result.complete, error: result.complete ? null : "تقرير سلة بالساعة جزئي", fetched_at: new Date().toISOString() };
+  return { store_name: connection.account_name || "Salla", success: result.complete, complete: result.complete, error: result.complete ? null : "تقرير سلة بالساعة جزئي", fetched_at: new Date().toISOString() };
 }
 
 async function loadGa(request, rows, today, yesterday) {
