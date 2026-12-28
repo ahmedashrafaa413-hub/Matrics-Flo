@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
+import { getActiveWorkspace } from "../../../../lib/workspace";
+import { trustedPerformanceOrigin, workspaceCookie } from "../../../../lib/performanceRequest.mjs";
 import { safeNumber, safeDivide, toSAR } from "../../../../lib/currency";
 import { buildPerformanceSummary } from "../../../../lib/performanceSummary.mjs";
 
 export const dynamic = "force-dynamic";
 
 function getBaseUrl(request) {
-  const url = new URL(request.url);
-  return `${url.protocol}//${url.host}`;
+  return trustedPerformanceOrigin();
 }
 
 function getCookieHeader(request) {
@@ -22,6 +23,7 @@ async function fetchJson(url, request, timeoutMs = 20000) {
     const response = await fetch(url, {
       method: "GET",
       cache: "no-store",
+      redirect: "error",
       headers: {
         Accept: "application/json",
         ...(cookieHeader ? { Cookie: cookieHeader } : {})
@@ -38,10 +40,7 @@ async function fetchJson(url, request, timeoutMs = 20000) {
     } catch {
       return {
         success: false,
-        error: `Invalid JSON response from ${url}. Response starts with: ${text.slice(
-          0,
-          120
-        )}`,
+        error: "Invalid response from data source",
         status: response.status,
         data: null
       };
@@ -137,7 +136,7 @@ function getSelectedAccountCurrency(accountId, source, fallback) {
   return found?.currency || found?.account_currency || fallback;
 }
 
-export async function GET(request) {
+async function buildOverview(request) {
   const { searchParams } = new URL(request.url);
 
   const baseUrl = getBaseUrl(request);
@@ -396,4 +395,19 @@ export async function GET(request) {
     debug,
     note: null
   });
+}
+
+export async function GET(request) {
+  try {
+    const { workspace } = await getActiveWorkspace(request);
+    const explicitWorkspaceId = new URL(request.url).searchParams.get("workspace_id");
+    if (explicitWorkspaceId && explicitWorkspaceId !== workspace.id) {
+      return NextResponse.json({ success: false, error: "Requested workspace must match the active workspace" }, { status: 403 });
+    }
+    const headers = new Headers(request.headers);
+    headers.set("cookie", workspaceCookie(request.headers.get("cookie"), workspace.id));
+    return await buildOverview(new Request(request, { headers }));
+  } catch (error) {
+    return NextResponse.json({ success: false, error: "Performance overview unavailable" }, { status: error.status || 500 });
+  }
 }
