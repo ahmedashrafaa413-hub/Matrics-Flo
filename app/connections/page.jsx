@@ -1,6 +1,7 @@
 "use client";
 
 import PlatformLogo from "../../components/PlatformLogo";
+import GoogleAdsConnection from "../../components/GoogleAdsConnection";
 import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, XCircle, AlertTriangle, RefreshCw, Circle } from "lucide-react";
@@ -8,7 +9,6 @@ import { apiGet } from "../../lib/api";
 import { getSetting, saveSetting, removeSetting } from "../../lib/storage";
 
 const COMING_SOON = [
-  { name: "Google Ads",  iconBg: "#4285F4", desc: "Search, Performance Max, YouTube",  platform: "google-ads" },
   { name: "Shopify",     iconBg: "#96BF48", desc: "Revenue, orders, products",          platform: "shopify"    },
 ];
 
@@ -142,6 +142,8 @@ function ConnectionsPageInner() {
           Connect your marketing platforms and data sources to unlock full analytics.
         </p>
       </div>
+
+      <GoogleAdsConnection />
 
       {/* ── Active Platforms ── */}
       <div style={{ display: "flex", flexDirection: "column", gap: 14, marginBottom: 24 }}>
