@@ -11,7 +11,11 @@ test("Salla summaries and upserts are scoped by workspace", () => {
   const summary = read("app/api/salla/summary/route.js");
   const syncService = read("lib/sallaSyncService.js");
 
-  assert.match(summary, /\.eq\("workspace_id", workspace\.id\)/);
+  assert.match(summary, /getSallaConnection\(request\)/);
+  assert.match(summary, /accessToken: connection\.access_token/);
+  assert.doesNotMatch(summary, /salla_orders/);
+  const token = read("lib/sallaToken.js");
+  assert.match(token, /getPlatformConnection\(\{[\s\S]*request,[\s\S]*provider: "salla"/);
   assert.doesNotMatch(summary, /\.eq\("user_id", user\.id\)/);
   assert.match(syncService, /onConflict: "workspace_id,order_id"/);
 });
