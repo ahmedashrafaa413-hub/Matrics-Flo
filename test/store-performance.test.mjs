@@ -32,3 +32,9 @@ test("ad metrics convert revenue to SAR and preserve missing metrics separately 
   assert.equal(result.rows[0].metrics_status, "complete");
   assert.equal(result.rows[1].spend, null);
 });
+
+test("unsupported store currency never becomes a SAR sale", () => {
+  const result = storePerformance([{ ...orders[0], currency: "EUR" }], { complete: true });
+  assert.equal(result.complete, false);
+  assert.equal(result.total_sales, null);
+});
