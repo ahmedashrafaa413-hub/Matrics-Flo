@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 test("hourly performance uses real Salla and GA4 data in Riyadh time", async () => {
   const route = await readFile(new URL("../app/api/performance/hourly/route.js", import.meta.url), "utf8");
   assert.match(route, /Asia\/Riyadh/);
-  assert.match(route, /from\("salla_orders"\)/);
+  assert.match(route, /fetchSallaOrders/);
   assert.match(route, /dateHour/);
   assert.match(route, /Promise\.allSettled/);
   assert.match(route, /Array\.from\(\{ length: 24 \}/);
