@@ -50,7 +50,7 @@ const TABS = [
   { key: "all",     label: "الكل" },
   { key: "ads",     label: "الإعلانات" },
   
-  { key: "other",   label: "أخرى" },
+
 ];
 
 const HOURLY_METRICS = [
@@ -776,11 +776,11 @@ export default function PerformanceOverviewPage() {
         ) : (
           <div className="perf-kpi-grid">
             <KPICard
-              label="إجمالي المبيعات"
+              label="مبيعات المتجر — سلة"
               value={formatSAR(summary.total_sales)}
               values={metricValues.total}
               color="#2870ff"
-              hint={data?.store?.complete ? "مباشر من سلة؛ بعد استبعاد الملغي والمسترجع" : data?.store?.error || "جاري جلب طلبات سلة المباشرة"}
+              hint={data?.store?.complete ? `المتجر المربوط: ${data.store.store_name || "سلة"} — بعد استبعاد الملغي والمسترجع` : data?.store?.error || "جاري جلب طلبات سلة المباشرة"}
               Icon={TrendingUp}
               platform="total"
             />
