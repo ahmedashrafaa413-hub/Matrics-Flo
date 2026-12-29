@@ -94,13 +94,14 @@ async function buildOverview(request) {
   }));
   const totals = report?.totals || { available: null, total: null, complete: false, included: [], missing: ["meta", "snapchat", "tiktok", "google_ads"] };
   const storeData = store.success ? store.data : null;
+  const storeName = storeData?.source === "crm" ? "CRM" : "Salla";
   const storeAvailable = storeData?.complete === true;
   const sum = key => sources.every(row => row[key] !== null && row[key] !== undefined) ? sources.reduce((n, row) => n + row[key], 0) : null;
   const attributed = sum("sales"), purchases = sum("purchases"), clicks = sum("clicks");
   const actualSales = storeAvailable ? storeData.total_sales : null;
   const actualOrders = storeAvailable ? storeData.total_orders : null;
   const summary = {
-    total_sales: actualSales, total_purchases: actualOrders, sales_source: storeAvailable ? "Salla" : "unavailable",
+    total_sales: actualSales, total_purchases: actualOrders, sales_source: storeAvailable ? storeName : "unavailable",
     total_ads_spend: totals.total, available_ads_spend: totals.available, total_ads_sales: attributed,
     platform_attributed_sales: attributed, platform_attributed_purchases: purchases,
     total_clicks: clicks, total_organic_sales: null, total_other_sales: null,
@@ -117,8 +118,8 @@ async function buildOverview(request) {
     store: { ...storeData, error: storeData?.error || store.error || null },
     spend_sources: spendRows, spend_totals: totals,
     debug: [...spendRows.map(row => ({ source: row.source, success: row.data_status === "complete" && row.metrics_status === "complete", error: row.error || row.metrics_error || null })),
-      { source: "Salla", success: storeAvailable, error: storeData?.error || store.error || null }],
-    note: "سلة مصدر مبيعات المتجر والطلبات، مع استبعاد الملغي والمسترجع. جدول الإعلانات يعرض ما تنسبه كل منصة لنفسها؛ قد تتداخل المشتريات بين المنصات ولا تساوي مبيعات المتجر. العملات SAR وUSD فقط؛ USD × 3.75. TikTok وGoogle حسب إعدادات إسناد الحساب وSnapchat على 7/1."
+      { source: storeName, success: storeAvailable, error: storeData?.error || store.error || null }],
+    note: "سلة (مباشرة أو عن طريق الـCRM) مصدر مبيعات المتجر والطلبات، مع استبعاد الملغي والمسترجع. جدول الإعلانات يعرض ما تنسبه كل منصة لنفسها؛ قد تتداخل المشتريات بين المنصات ولا تساوي مبيعات المتجر. العملات SAR وUSD فقط؛ USD × 3.75. TikTok وGoogle حسب إعدادات إسناد الحساب وSnapchat على 7/1."
   }, { headers: { "Cache-Control": "private, no-store" } });
 }
 

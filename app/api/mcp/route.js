@@ -13,6 +13,8 @@ import {
   getSnapchatInsightsForWorkspace,
   getTikTokInsightsForWorkspace
 } from "../../../lib/mcpWorkspaceData";
+import { getAllPlatformsForWorkspace, getGoogleChangesForWorkspace, getGoogleInsightsForWorkspace, getStoreSalesForWorkspace, listGoogleAccountsForWorkspace } from "../../../lib/mcpGoogleStore";
+import { GOOGLE_CHANGE_DAYS, GOOGLE_LEVELS, MAX_GOOGLE_DAILY_DAYS } from "../../../lib/googleAdsInsights.mjs";
 import { MAX_RANGE_DAYS, parseCustomRange } from "../../../lib/mcpDateRange.mjs";
 import { MAX_DAILY_RANGE_DAYS } from "../../../lib/snapchatDaily.mjs";
 import { ACTION_REPORT_TIMES } from "../../../lib/snapchatApi";
@@ -42,7 +44,8 @@ const TOOL = {
       ...RANGE_PROPS,
       workspace_id: { type: "string", description: "Workspace UUID authorized for this user" },
       snapchat_account_id: { type: "string", description: "Optional Snapchat ad account ID from list_ad_accounts. If omitted, every connected Snapchat account is included." },
-      meta_account_id: { type: "string", description: "Optional Meta ad account ID (act_...) from list_ad_accounts. If omitted, every connected Meta account is included." }
+      meta_account_id: { type: "string", description: "Optional Meta ad account ID (act_...) from list_ad_accounts. If omitted, every connected Meta account is included." },
+      all_platforms: { type: "boolean", description: "true adds an all_platforms block with TikTok and Google Ads accounts, a four-platform ad total, and the connected store's sales. totals and by_platform stay Meta + Snapchat only either way." }
     },
     required: ["workspace_id"],
     additionalProperties: false
@@ -50,7 +53,7 @@ const TOOL = {
 };
 const LIST_AD_ACCOUNTS_TOOL = {
   name: "list_ad_accounts",
-  description: "List Meta, Snapchat, and TikTok ad accounts connected to a workspace. Returns account IDs, names, currencies, and connection status.",
+  description: "List Meta, Snapchat, TikTok, and Google Ads accounts connected to a workspace. Returns account IDs, names, currencies, and connection status.",
   inputSchema: {
     type: "object",
     properties: {
@@ -205,6 +208,59 @@ const GET_TIKTOK_INSIGHTS_TOOL = {
       level: { type: "string", enum: ["campaign", "adgroup", "ad"], description: "Aggregation level (default: campaign)" }
     },
     required: ["workspace_id", "account_id"],
+    additionalProperties: false
+  }
+};
+const GET_GOOGLE_ADS_INSIGHTS_TOOL = {
+  name: "get_google_ads_insights",
+  description: "Live Google Ads performance (spend, clicks, purchases, purchase value, ROAS, CPA) by account, campaign, ad group, Performance Max asset group, ad, keyword or search term. Campaign rows include status, daily budget, bidding strategy, target ROAS (percent) and target CPA. Purchases count PURCHASE conversion actions only, with the account's attribution settings; null means they could not be read. Money is in the account's currency.",
+  annotations: { readOnlyHint: true },
+  inputSchema: {
+    type: "object",
+    properties: {
+      workspace_id: { type: "string", description: "Workspace UUID" },
+      account_id: { type: "string", description: "Google Ads customer ID (10 digits) from list_ad_accounts" },
+      date_preset: { type: "string", enum: PRESETS },
+      ...RANGE_PROPS,
+      level: { type: "string", enum: GOOGLE_LEVELS, description: "Aggregation level (default: campaign)" },
+      campaign_id: { type: "string", description: "Optional: only this campaign. Not for level account." },
+      daily: { type: "boolean", description: `true adds a day-by-day series to every row. Max ${MAX_GOOGLE_DAILY_DAYS} days.` },
+      limit: { type: "integer", description: "Rows returned, highest spend first (1-2000, default 300). The summary always covers every row." }
+    },
+    required: ["workspace_id", "account_id"],
+    additionalProperties: false
+  }
+};
+const GET_GOOGLE_ADS_CHANGE_HISTORY_TOOL = {
+  name: "get_google_ads_change_history",
+  description: `Edits made in a Google Ads account (target ROAS, budgets, status, assets and so on) with old and new values, newest first. Google keeps only the last ${GOOGLE_CHANGE_DAYS} days. Target ROAS values are ratios: 4.5 means 450%. Money is in the account's currency; times are in the account's timezone.`,
+  annotations: { readOnlyHint: true },
+  inputSchema: {
+    type: "object",
+    properties: {
+      workspace_id: { type: "string", description: "Workspace UUID" },
+      account_id: { type: "string", description: "Google Ads customer ID (10 digits) from list_ad_accounts" },
+      date_preset: { type: "string", enum: PRESETS },
+      ...RANGE_PROPS,
+      campaign_id: { type: "string", description: "Optional: only edits to this campaign and what is inside it" },
+      limit: { type: "integer", description: "Edits returned, newest first (1-2000, default 300)" }
+    },
+    required: ["workspace_id", "account_id"],
+    additionalProperties: false
+  }
+};
+const GET_STORE_SALES_TOOL = {
+  name: "get_store_sales",
+  description: "Real store sales of the one store connected to the workspace (from its CRM when connected, otherwise Salla): orders, revenue, average order value, statuses, payment methods, products and abandoned carts. Cancelled and returned orders are left out of orders and revenue. store_name says which store it is: do not compare it with another brand's ad spend. For daily numbers from the CRM, call once per day.",
+  annotations: { readOnlyHint: true },
+  inputSchema: {
+    type: "object",
+    properties: {
+      workspace_id: { type: "string", description: "Workspace UUID" },
+      date_preset: { type: "string", enum: PRESETS },
+      ...RANGE_PROPS
+    },
+    required: ["workspace_id"],
     additionalProperties: false
   }
 };
@@ -372,7 +428,7 @@ export async function POST(request) {
   }
   if (body.method === "notifications/initialized") return new Response(null, { status: 202, headers: { "Cache-Control": "no-store" } });
   if (body.method === "ping") return rpc(id, {});
-  if (body.method === "tools/list") return rpc(id, { tools: [ACCOUNTS_TOOL, FIELDS_TOOL, WORKSPACES_TOOL, TOOL, LIST_AD_ACCOUNTS_TOOL, GET_META_INSIGHTS_TOOL, GET_SNAPCHAT_INSIGHTS_TOOL, GET_SNAPCHAT_CHANGE_HISTORY_TOOL, GET_GA4_OVERVIEW_TOOL, SNAP_LIST_CHANGES_TOOL, SNAP_PROPOSE_CHANGE_TOOL, SNAP_PROPOSE_UNDO_TOOL, GET_TIKTOK_INSIGHTS_TOOL, ...CAMPAIGN_TOOLS] });
+  if (body.method === "tools/list") return rpc(id, { tools: [ACCOUNTS_TOOL, FIELDS_TOOL, WORKSPACES_TOOL, TOOL, LIST_AD_ACCOUNTS_TOOL, GET_META_INSIGHTS_TOOL, GET_SNAPCHAT_INSIGHTS_TOOL, GET_SNAPCHAT_CHANGE_HISTORY_TOOL, GET_GA4_OVERVIEW_TOOL, SNAP_LIST_CHANGES_TOOL, SNAP_PROPOSE_CHANGE_TOOL, SNAP_PROPOSE_UNDO_TOOL, GET_TIKTOK_INSIGHTS_TOOL, GET_GOOGLE_ADS_INSIGHTS_TOOL, GET_GOOGLE_ADS_CHANGE_HISTORY_TOOL, GET_STORE_SALES_TOOL, ...CAMPAIGN_TOOLS] });
   if (body.method !== "tools/call") return fail(id, -32601, "Method not found", 404);
 
   const { name, arguments: args = {} } = body.params || {};
@@ -382,7 +438,7 @@ export async function POST(request) {
     [FIELDS_TOOL.name]: ["platform"],
     [ACCOUNTS_TOOL.name]: [],
     [WORKSPACES_TOOL.name]: [],
-    [TOOL.name]: ["workspace_id", "date_preset", "since", "until", "snapchat_account_id", "meta_account_id"],
+    [TOOL.name]: ["workspace_id", "date_preset", "since", "until", "snapchat_account_id", "meta_account_id", "all_platforms"],
     [LIST_AD_ACCOUNTS_TOOL.name]: ["workspace_id"],
     [GET_META_INSIGHTS_TOOL.name]: ["workspace_id", "account_id", "date_preset", "since", "until", "level"],
     [GET_SNAPCHAT_INSIGHTS_TOOL.name]: ["workspace_id", "account_id", "date_preset", "since", "until", "level", "campaign_id", "adsquad_id", "daily", "action_report_time"],
@@ -392,6 +448,9 @@ export async function POST(request) {
     [SNAP_PROPOSE_UNDO_TOOL.name]: ["workspace_id", "account_id", "change_id", "reason"],
     [SNAP_LIST_CHANGES_TOOL.name]: ["workspace_id", "account_id", "status", "limit"],
     [GET_TIKTOK_INSIGHTS_TOOL.name]: ["workspace_id", "account_id", "date_preset", "since", "until", "level"],
+    [GET_GOOGLE_ADS_INSIGHTS_TOOL.name]: ["workspace_id", "account_id", "date_preset", "since", "until", "level", "campaign_id", "daily", "limit"],
+    [GET_GOOGLE_ADS_CHANGE_HISTORY_TOOL.name]: ["workspace_id", "account_id", "date_preset", "since", "until", "campaign_id", "limit"],
+    [GET_STORE_SALES_TOOL.name]: ["workspace_id", "date_preset", "since", "until"],
     [LIST_CAMPAIGN_ASSETS_TOOL.name]: ["workspace_id", "platform", "account_id"],
     [PROPOSE_CAMPAIGN_TOOL.name]: ["workspace_id", "platform", "account_id", "campaign", "reason"],
     [LIST_CAMPAIGN_PROPOSALS_TOOL.name]: ["workspace_id", "limit"],
@@ -538,10 +597,37 @@ export async function POST(request) {
     } catch (e) { return toolError(`TikTok insights unavailable: ${e.message}`); }
   }
 
+  if (name === GET_STORE_SALES_TOOL.name) {
+    try { return ok({ success: true, ...period, ...(await getStoreSalesForWorkspace({ workspaceId, datePreset, range })) }); }
+    catch (e) { return toolError(`Store sales unavailable: ${e.message}`); }
+  }
+
+  if (name === GET_GOOGLE_ADS_INSIGHTS_TOOL.name || name === GET_GOOGLE_ADS_CHANGE_HISTORY_TOOL.name) {
+    const accountId = typeof args.account_id === "string" ? args.account_id.trim().replace(/-/g, "") : "";
+    if (!/^\d{10}$/.test(accountId)) return fail(id, -32602, "Invalid account_id");
+    const campaignId = args.campaign_id === undefined ? "" : String(args.campaign_id).trim();
+    if (args.campaign_id !== undefined && !/^\d{1,20}$/.test(campaignId)) return fail(id, -32602, "Invalid campaign_id");
+    const limit = args.limit === undefined ? 300 : Number(args.limit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 2000) return fail(id, -32602, "limit must be 1-2000");
+    const shared = { workspaceId, accountId, datePreset, range, campaignId, limit };
+    try {
+      if (name === GET_GOOGLE_ADS_CHANGE_HISTORY_TOOL.name) {
+        return ok({ success: true, platform: "google_ads", ...(await getGoogleChangesForWorkspace(shared)) });
+      }
+      const level = args.level ?? "campaign";
+      if (!GOOGLE_LEVELS.includes(level)) return fail(id, -32602, "Invalid level");
+      if (campaignId && level === "account") return fail(id, -32602, "campaign_id does not apply to level account");
+      if (args.daily !== undefined && ![true, false, "true", "false"].includes(args.daily)) return fail(id, -32602, "daily must be true or false");
+      const daily = args.daily === true || args.daily === "true";
+      if (daily && (range ? range.days > MAX_GOOGLE_DAILY_DAYS : datePreset === "maximum")) return fail(id, -32602, `daily is limited to ${MAX_GOOGLE_DAILY_DAYS} days`);
+      return ok({ success: true, platform: "google_ads", ...period, level, ...(await getGoogleInsightsForWorkspace({ ...shared, level, daily })) });
+    } catch (e) { return toolError(`Google Ads unavailable: ${e.message}`); }
+  }
+
   if (name === LIST_AD_ACCOUNTS_TOOL.name) {
     try {
-      const { meta, snapchat, tiktok } = await getAdAccounts(workspaceId);
-      return ok({ workspace_id: workspaceId, meta, snapchat, tiktok });
+      const [{ meta, snapchat, tiktok }, google_ads] = await Promise.all([getAdAccounts(workspaceId), listGoogleAccountsForWorkspace(workspaceId)]);
+      return ok({ workspace_id: workspaceId, meta, snapchat, tiktok, google_ads });
     } catch (e) { return toolError(`Ad accounts unavailable: ${e.message}`); }
   }
 
@@ -757,7 +843,11 @@ export async function POST(request) {
 
   // get_performance_overview
   const clean = (value) => (typeof value === "string" ? value.trim() : "");
+  if (args.all_platforms !== undefined && ![true, false, "true", "false"].includes(args.all_platforms)) return fail(id, -32602, "all_platforms must be true or false");
+  const allPlatforms = args.all_platforms === true || args.all_platforms === "true";
   try {
+    const extraTask = allPlatforms ? getAllPlatformsForWorkspace({ workspaceId, datePreset, range }) : null;
+    extraTask?.catch(() => {});
     const overview = await getPerformanceOverviewForWorkspace({
       workspaceId,
       datePreset,
@@ -765,6 +855,7 @@ export async function POST(request) {
       metaAccountId: clean(args.meta_account_id),
       snapchatAccountId: clean(args.snapchat_account_id)
     });
+    if (extraTask) overview.all_platforms = (await extraTask)(overview);
     const text = JSON.stringify(overview);
     if (text.length > 512000) return toolError("Overview too large; pass meta_account_id or snapchat_account_id to narrow it");
     return rpc(id, { content: [{ type: "text", text }] });
