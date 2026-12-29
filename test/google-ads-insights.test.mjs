@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { GOOGLE_LEVELS, buildChangesQuery, buildInsightsQueries, fetchGoogleInsights, googleSearchAll, normalizeChange, summarizeInsights } from "../lib/googleAdsInsights.mjs";
+import { GOOGLE_LEVELS, buildChangesQuery, buildInsightsQueries, fetchGoogleInsights, googleSearchAll, normalizeChange, summarizeInsights, withoutPurchases } from "../lib/googleAdsInsights.mjs";
 
 const range = { since: "2026-12-20", until: "2026-12-28" };
 const account = { id: "8874438464", manager_id: "" };
@@ -46,6 +46,7 @@ test("purchases are null, not zero, when Google refuses the conversions query", 
   assert.equal(result.summary.purchases, null);
   assert.equal(result.summary.roas, null);
   assert.match(result.purchases_error, /Segment not allowed/);
+  assert.deepEqual(withoutPurchases({ spend: 50, purchases: 0, revenue: 0, roas: 0 }), { spend: 50, purchases: null, revenue: null, roas: null });
 });
 
 test("every page is read, and an endless report fails", async () => {
