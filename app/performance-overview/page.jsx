@@ -53,6 +53,8 @@ const TABS = [
 
 ];
 
+const riyadhToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(new Date());
+
 const HOURLY_METRICS = [
   { key: "sales",    label: "المبيعات",  formatter: formatSAR },
   { key: "orders",   label: "الطلبات",   formatter: formatNumber },
@@ -194,20 +196,38 @@ function KPISkeleton() {
 
 /* ─── Hourly chart ──────────────────────────────────────────────────────── */
 
-function HourlyChart({ rows, metric }) {
+// Unknown hours are null: the line breaks there instead of dropping to zero.
+function hourSegments(values) {
+  const segments = [];
+  values.forEach((value, hour) => {
+    if (value === null) return;
+    if (hour && values[hour - 1] !== null) segments.at(-1).push([hour, value]);
+    else segments.push([[hour, value]]);
+  });
+  // A lone hour needs two points to be drawn as a dot.
+  return segments.map((s) => (s.length === 1 ? [s[0], s[0]] : s));
+}
+
+function HourlyChart({ rows, metric, dayLabel, previousLabel }) {
   const width   = 960;
   const height  = 260;
   const padding = { top: 22, right: 28, bottom: 38, left: 42 };
 
   const selected = HOURLY_METRICS.find((m) => m.key === metric) || HOURLY_METRICS[0];
-  const todayValues     = rows.map((r) => Number(r[`today_${metric}`]     || 0));
-  const yesterdayValues = rows.map((r) => Number(r[`yesterday_${metric}`] || 0));
+  const todayValues     = rows.map((r) => r[`today_${metric}`] ?? null);
+  const yesterdayValues = rows.map((r) => r[`yesterday_${metric}`] ?? null);
   const max = Math.max(...todayValues, ...yesterdayValues, 1);
 
   const x = (hour)  => padding.left + (hour / 23) * (width - padding.left - padding.right);
   const y = (value) => padding.top  + (1 - value / max) * (height - padding.top - padding.bottom);
-  const points = (values) =>
-    values.map((v, h) => `${x(h).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const lines = (values, className) => hourSegments(values).map((segment) => (
+    <polyline
+      key={`${className}-${segment[0][0]}`}
+      points={segment.map(([h, v]) => `${x(h).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}
+      className={`perf-chart-line ${className}`}
+    />
+  ));
+  const missing = [...todayValues, ...yesterdayValues].includes(null);
 
   return (
     <div className="perf-hourly-chart-wrap">
@@ -215,7 +235,7 @@ function HourlyChart({ rows, metric }) {
         className="perf-hourly-chart"
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label={`مقارنة ${selected.label} بالساعة بين اليوم وأمس`}
+        aria-label={`مقارنة ${selected.label} بالساعة بين ${dayLabel} و${previousLabel}`}
       >
         {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
           const gridY = padding.top + ratio * (height - padding.top - padding.bottom);
@@ -231,8 +251,8 @@ function HourlyChart({ rows, metric }) {
           );
         })}
 
-        <polyline points={points(yesterdayValues)} className="perf-chart-line yesterday" />
-        <polyline points={points(todayValues)}     className="perf-chart-line today" />
+        {lines(yesterdayValues, "yesterday")}
+        {lines(todayValues, "today")}
 
         {[0, 4, 8, 12, 16, 20, 23].map((hour) => (
           <text key={hour} x={x(hour)} y={height - 12} className="perf-chart-label">
@@ -242,8 +262,9 @@ function HourlyChart({ rows, metric }) {
       </svg>
 
       <div className="perf-chart-legend">
-        <span><i className="today" />اليوم</span>
-        <span><i className="yesterday" />أمس</span>
+        <span><i className="today" />{dayLabel}</span>
+        <span><i className="yesterday" />{previousLabel}</span>
+        {missing && <span>الجزء المقطوع = ساعات بلا بيانات</span>}
         <strong>أعلى قيمة: {selected.formatter(max)}</strong>
       </div>
     </div>
@@ -367,10 +388,13 @@ export default function PerformanceOverviewPage() {
   const [liveUsers,         setLiveUsers]         = useState(null);
   const [hourlyData,        setHourlyData]        = useState(null);
   const [hourlyMetric,      setHourlyMetric]      = useState("sales");
+  // Empty = today.
+  const [hourlyDate,        setHourlyDate]        = useState("");
   const [hourlyLoading,     setHourlyLoading]     = useState(true);
 
   const dataGate = useRef(createRequestGate());
   const comparisonGate = useRef(createRequestGate());
+  const hourlyGate = useRef(createRequestGate());
   /* Data loaders */
   const loadAccounts = useCallback(async () => {
     setLoadingAccounts(true);
@@ -487,15 +511,18 @@ export default function PerformanceOverviewPage() {
   }, []);
 
   const loadHourlyData = useCallback(async () => {
+    const requestId = hourlyGate.current.begin();
+    const isCurrent = () => hourlyGate.current.accepts(requestId);
     setHourlyLoading(true);
     try {
-      setHourlyData(await apiGet("/api/performance/hourly"));
+      const data = await apiGet("/api/performance/hourly" + (hourlyDate ? `?date=${hourlyDate}` : ""));
+      if (isCurrent()) setHourlyData(data);
     } catch {
-      setHourlyData(null);
+      if (isCurrent()) setHourlyData(null);
     } finally {
-      setHourlyLoading(false);
+      if (isCurrent()) setHourlyLoading(false);
     }
-  }, []);
+  }, [hourlyDate]);
 
   const refreshPage = useCallback(() => {
     loadData();
@@ -835,9 +862,18 @@ export default function PerformanceOverviewPage() {
           <header className="perf-hourly-header">
             <div>
               <span>تحليل اليوم</span>
-              <h2>اليوم مقابل أمس بالساعة</h2>
-              <p>حسب توقيت الرياض — بيانات فعلية من Salla وGA4</p>
+              <h2>{hourlyDate ? `${hourlyDate} مقابل اليوم السابق بالساعة` : "اليوم مقابل أمس بالساعة"}</h2>
+              <p>حسب توقيت الرياض — بيانات فعلية من المتجر وGA4</p>
             </div>
+            <input
+              type="date"
+              className="perf-hourly-date"
+              aria-label="اختر اليوم"
+              min="2023-06-17"
+              max={riyadhToday()}
+              value={hourlyDate || riyadhToday()}
+              onChange={(e) => setHourlyDate(e.target.value === riyadhToday() ? "" : e.target.value)}
+            />
             <div className="perf-hourly-tabs" role="group" aria-label="اختر المقياس">
               {HOURLY_METRICS.map((m) => (
                 <button
@@ -855,7 +891,12 @@ export default function PerformanceOverviewPage() {
           {hourlyLoading ? (
             <div className="skeleton" style={{ height: 260, borderRadius: 16 }} />
           ) : hourlyData?.rows?.length ? (
-            <HourlyChart rows={hourlyData.rows} metric={hourlyMetric} />
+            <HourlyChart
+              rows={hourlyData.rows}
+              metric={hourlyMetric}
+              dayLabel={hourlyDate || "اليوم"}
+              previousLabel={hourlyDate ? hourlyData.yesterday : "أمس"}
+            />
           ) : (
             <div className="perf-chart-empty">تعذر تحميل بيانات المقارنة بالساعة</div>
           )}

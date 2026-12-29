@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useLanguage } from "../app/context/LanguageContext";
 import { apiGet, apiPost } from "../lib/api";
+import { readOrdersFile } from "../lib/ordersFile.mjs";
 
 export default function CrmConnection() {
   const { direction } = useLanguage();
@@ -31,6 +32,22 @@ export default function CrmConnection() {
     } finally { setBusy(false); }
   };
 
+  // The file is read here in the browser; only totals per hour are sent.
+  const importOrders = async (event) => {
+    const input = event.target, file = input.files?.[0];
+    if (!file) return;
+    setBusy(true); setMessage(null);
+    try {
+      const days = await readOrdersFile(file);
+      const { days: count, first, last, skipped } = await apiPost("/api/store/hours/import", { days }, { timeoutMs: 60000 });
+      const ltr = (day) => `\u2066${day}\u2069`;
+      const partial = skipped ? (ar ? ` يوم ${ltr(skipped)} لم يُحفظ لأنه ناقص في الملف.` : ` ${skipped} was left out: it is not complete in the file.`) : "";
+      setMessage({ text: (ar ? `تم حفظ ساعات ${count} يوم، من ${ltr(first)} إلى ${ltr(last)}.` : `Saved the hours of ${count} days, ${first} to ${last}.`) + partial });
+    } catch (error) {
+      setMessage({ error: true, text: (ar ? "لم يتم رفع الملف: " : "File not imported: ") + error.message });
+    } finally { input.value = ""; setBusy(false); }
+  };
+
   const disconnect = async () => {
     setBusy(true); setMessage(null);
     try { await apiPost("/api/crm/disconnect"); await load(); }
@@ -58,6 +75,12 @@ export default function CrmConnection() {
       </button>
       {status?.connected && <button className="dash-refresh" type="button" disabled={busy} onClick={disconnect}>{ar ? "فصل" : "Disconnect"}</button>}
     </form>
+    {status?.connected && <div style={{ marginTop: 18, paddingTop: 16, borderTop: "1px solid var(--border)" }}>
+      <label htmlFor="crm-orders-file" style={{ display: "block", fontSize: 13, lineHeight: 1.8, marginBottom: 8 }}>
+        {ar ? "مبيعات الأيام القديمة بالساعة: ارفع ملف تصدير الطلبات من سلة (Excel أو CSV). الملف بيتقرا على جهازك، وبيتبعت مجموع كل ساعة فقط بدون أي بيانات عملاء." : "Past days by hour: choose a Salla orders export (Excel or CSV). It is read on your device; only totals per hour are sent, never customer data."}
+      </label>
+      <input id="crm-orders-file" type="file" accept=".xlsx,.csv,.json" disabled={busy} onChange={importOrders} />
+    </div>}
     {message && <p role={message.error ? "alert" : "status"} style={{ marginTop: 12, color: message.error ? "var(--red)" : "var(--green)" }}>{message.text}</p>}
   </section>;
 }

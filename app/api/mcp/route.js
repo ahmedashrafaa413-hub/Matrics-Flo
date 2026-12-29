@@ -13,7 +13,7 @@ import {
   getSnapchatInsightsForWorkspace,
   getTikTokInsightsForWorkspace
 } from "../../../lib/mcpWorkspaceData";
-import { getAllPlatformsForWorkspace, getGoogleChangesForWorkspace, getGoogleInsightsForWorkspace, getStoreSalesForWorkspace, listGoogleAccountsForWorkspace } from "../../../lib/mcpGoogleStore";
+import { MAX_HOURLY_DAYS, getAllPlatformsForWorkspace, getGoogleChangesForWorkspace, getGoogleInsightsForWorkspace, getStoreHoursForWorkspace, getStoreSalesForWorkspace, listGoogleAccountsForWorkspace } from "../../../lib/mcpGoogleStore";
 import { GOOGLE_CHANGE_DAYS, GOOGLE_LEVELS, MAX_GOOGLE_DAILY_DAYS } from "../../../lib/googleAdsInsights.mjs";
 import { MAX_RANGE_DAYS, parseCustomRange } from "../../../lib/mcpDateRange.mjs";
 import { MAX_DAILY_RANGE_DAYS } from "../../../lib/snapchatDaily.mjs";
@@ -251,14 +251,15 @@ const GET_GOOGLE_ADS_CHANGE_HISTORY_TOOL = {
 };
 const GET_STORE_SALES_TOOL = {
   name: "get_store_sales",
-  description: "Real store sales of the one store connected to the workspace (from its CRM when connected, otherwise Salla): orders, revenue, average order value, statuses, payment methods, products and abandoned carts. Cancelled and returned orders are left out of orders and revenue. store_name says which store it is: do not compare it with another brand's ad spend. For daily numbers from the CRM, call once per day.",
+  description: "Real store sales of the one store connected to the workspace (from its CRM when connected, otherwise Salla): orders, revenue, average order value, statuses, payment methods, products and abandoned carts. Cancelled and returned orders are left out of orders and revenue. store_name says which store it is: do not compare it with another brand's ad spend. Set hourly for orders and revenue per hour of each day (Asia/Riyadh); it needs the CRM and replaces the other fields.",
   annotations: { readOnlyHint: true },
   inputSchema: {
     type: "object",
     properties: {
       workspace_id: { type: "string", description: "Workspace UUID" },
       date_preset: { type: "string", enum: PRESETS },
-      ...RANGE_PROPS
+      ...RANGE_PROPS,
+      hourly: { type: "boolean", description: `Return hours instead of the store report: days[].hours has 24 [orders, revenue] pairs, hour 0 to 23, and averages per hour and weekday. A null hour is unknown, not zero. Over ${MAX_HOURLY_DAYS} days only the averages are returned.` }
     },
     required: ["workspace_id"],
     additionalProperties: false
@@ -450,7 +451,7 @@ export async function POST(request) {
     [GET_TIKTOK_INSIGHTS_TOOL.name]: ["workspace_id", "account_id", "date_preset", "since", "until", "level"],
     [GET_GOOGLE_ADS_INSIGHTS_TOOL.name]: ["workspace_id", "account_id", "date_preset", "since", "until", "level", "campaign_id", "daily", "limit"],
     [GET_GOOGLE_ADS_CHANGE_HISTORY_TOOL.name]: ["workspace_id", "account_id", "date_preset", "since", "until", "campaign_id", "limit"],
-    [GET_STORE_SALES_TOOL.name]: ["workspace_id", "date_preset", "since", "until"],
+    [GET_STORE_SALES_TOOL.name]: ["workspace_id", "date_preset", "since", "until", "hourly"],
     [LIST_CAMPAIGN_ASSETS_TOOL.name]: ["workspace_id", "platform", "account_id"],
     [PROPOSE_CAMPAIGN_TOOL.name]: ["workspace_id", "platform", "account_id", "campaign", "reason"],
     [LIST_CAMPAIGN_PROPOSALS_TOOL.name]: ["workspace_id", "limit"],
@@ -598,7 +599,9 @@ export async function POST(request) {
   }
 
   if (name === GET_STORE_SALES_TOOL.name) {
-    try { return ok({ success: true, ...period, ...(await getStoreSalesForWorkspace({ workspaceId, datePreset, range })) }); }
+    if (args.hourly !== undefined && typeof args.hourly !== "boolean") return fail(id, -32602, "Invalid hourly");
+    const read = args.hourly ? getStoreHoursForWorkspace : getStoreSalesForWorkspace;
+    try { return ok({ success: true, ...period, ...(await read({ workspaceId, datePreset, range })) }); }
     catch (e) { return toolError(`Store sales unavailable: ${e.message}`); }
   }
 
