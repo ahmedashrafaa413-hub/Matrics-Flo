@@ -6,6 +6,9 @@ import { getActiveWorkspace } from "../../../../lib/workspace";
 import { getCrmConnection } from "../../../../lib/crmConnection";
 import { getSallaConnection } from "../../../../lib/sallaToken";
 import { getGaConnection } from "../../../../lib/gaToken";
+import { fetchCrmStore } from "../../../../lib/crmStore.mjs";
+import { getStoreHours } from "../../../../lib/storeHoursData";
+import { parseCustomRange } from "../../../../lib/mcpDateRange.mjs";
 import { getRiyadhDateRange } from "../../../../lib/riyadhDateRange.mjs";
 
 export const dynamic = "force-dynamic";
@@ -45,10 +48,31 @@ function emptyHours() {
   }));
 }
 
+// In every row "today" is the chosen day and "yesterday" the day before it.
+async function loadCrm({ workspace, crm }, rows, today, yesterday) {
+  let live = null;
+  if (today === getRiyadhDateRange("today").from) {
+    // Without the CRM only the running hour is missing; the recorded hours still load.
+    try {
+      const { totals } = await fetchCrmStore({ endpoint: crm.endpoint, since: today, until: today });
+      live = { orders: totals.valid_orders, revenue: totals.revenue };
+    } catch (error) { console.error(`[store-hours] live: ${error.message}`); }
+  }
+  const [before, chosen] = await getStoreHours({ workspaceId: workspace.id, since: yesterday, until: today, live });
+  for (const row of rows) {
+    [row.today_orders, row.today_sales] = chosen.hours[row.hour] || [null, null];
+    [row.yesterday_orders, row.yesterday_sales] = before.hours[row.hour] || [null, null];
+  }
+  const known = chosen.hours.some(Boolean);
+  return {
+    store_name: crm.store_name, success: known, error: known ? null : "لا توجد ساعات مسجلة لهذا اليوم",
+    hours_source: chosen.source, compare_source: before.source, fetched_at: new Date().toISOString()
+  };
+}
+
 async function loadSalla(request, rows, today, yesterday) {
-  // The CRM reports whole days only. Do not chart another store's hours.
-  const { crm } = await getCrmConnection(request);
-  if (crm) return { store_name: crm.store_name, success: false, error: "مبيعات الـCRM متاحة باليوم فقط، بدون تفصيل بالساعة" };
+  const store = await getCrmConnection(request);
+  if (store.crm) return loadCrm(store, rows, today, yesterday);
   const { connection } = await getSallaConnection(request);
   if (!connection) return { success: false, error: "NOT_CONNECTED" };
 
@@ -72,7 +96,7 @@ async function loadGa(request, rows, today, yesterday) {
         "Content-Type": "application/json"
       },
       body: JSON.stringify({
-        dateRanges: [{ startDate: "yesterday", endDate: "today" }],
+        dateRanges: [{ startDate: yesterday, endDate: today }],
         dimensions: [{ name: "dateHour" }],
         metrics: [{ name: "sessions" }, { name: "conversions" }],
         limit: 100
@@ -106,8 +130,12 @@ export async function GET(request) {
     await requireUser(request);
     await getActiveWorkspace(request);
     const rows = emptyHours();
-    const today = getRiyadhDateRange("today").from;
-    const yesterday = getRiyadhDateRange("yesterday").from;
+    // ?date=YYYY-MM-DD charts any past day against the day before it.
+    const date = new URL(request.url).searchParams.get("date") || getRiyadhDateRange("today").from;
+    const valid = parseCustomRange(date, date);
+    if (valid.error) return NextResponse.json({ success: false, error: "Invalid date" }, { status: 400 });
+    const today = valid.since;
+    const yesterday = new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
     const [sallaResult, gaResult] = await Promise.allSettled([
       loadSalla(request, rows, today, yesterday),
       loadGa(request, rows, today, yesterday)
