@@ -52,8 +52,11 @@ function emptyHours() {
 async function loadCrm({ workspace, crm }, rows, today, yesterday) {
   let live = null;
   if (today === getRiyadhDateRange("today").from) {
-    const { totals } = await fetchCrmStore({ endpoint: crm.endpoint, since: today, until: today });
-    live = { orders: totals.valid_orders, revenue: totals.revenue };
+    // Without the CRM only the running hour is missing; the recorded hours still load.
+    try {
+      const { totals } = await fetchCrmStore({ endpoint: crm.endpoint, since: today, until: today });
+      live = { orders: totals.valid_orders, revenue: totals.revenue };
+    } catch (error) { console.error(`[store-hours] live: ${error.message}`); }
   }
   const [before, chosen] = await getStoreHours({ workspaceId: workspace.id, since: yesterday, until: today, live });
   for (const row of rows) {

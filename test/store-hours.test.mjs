@@ -72,8 +72,13 @@ test("a file that would give wrong hours is refused", async () => {
   await assert.rejects(readOrdersFile(new File(["a,b\n1,2"], "x.csv")), /رقم الطلب/);
   await assert.rejects(readOrdersFile(new File([CSV.replace("0500000004,2026-12-23 23:59:59,200,SAR", "1,2026-12-23 10:00,200,USD")], "x.csv")), /عملة/);
   const untimed = hourCollector();
-  readCsv(`${HEADER}\n1,تم التنفيذ,1,2026-12-22,5,SAR`, (row) => untimed.add(row));
+  readCsv(`${HEADER}\n1,تم التنفيذ,1,46378,5,SAR`, (row) => untimed.add(row));
   assert.throws(() => untimed.result(), /الساعة/);
+  const mixed = hourCollector();
+  assert.throws(() => readCsv(`${CSV}\n5,تم التنفيذ,1,2026-12-22,5,SAR`, (row) => mixed.add(row)), /الساعة/);
+  // The last second of a day, as Excel stores it.
+  const late = orderTime(String(46378 + 86399 / 86400));
+  assert.deepEqual([late.day, late.hour], ["2026-12-22", 23]);
   assert.throws(() => orderTime("2026-02-31 10:00"));
   assert.equal(orderTime("22/12/2026 01:05 م").hour, 13);
   assert.equal(orderTime("2026-12-22 12:05 AM").hour, 0);
@@ -91,6 +96,11 @@ test("averages leave unknown hours out", () => {
   const { by_hour, by_weekday } = averageHours([{ day: "2026-12-27", hours: [[2, 20], ...empty.slice(1)] }, { day: "2026-12-28", hours: [[4, 60], ...empty.slice(1)] }, { day: "2026-12-26", hours: empty }]);
   assert.deepEqual([by_hour.days[0], by_hour.orders[0], by_hour.revenue[0], by_hour.orders[1]], [2, 3, 40, null]);
   assert.equal(by_weekday.Sunday.orders[0], 2);
+});
+
+test("a CRM outage still shows the recorded hours", async () => {
+  const route = await read("app/api/performance/hourly/route.js");
+  assert.match(route, /try \{\s*const \{ totals \} = await fetchCrmStore[\s\S]*?\} catch[\s\S]*?await getStoreHours\(/);
 });
 
 test("the hourly job needs its secret and imports need an administrator", async () => {
