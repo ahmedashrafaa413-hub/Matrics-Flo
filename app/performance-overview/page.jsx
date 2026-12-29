@@ -699,7 +699,7 @@ export default function PerformanceOverviewPage() {
               unavailable={!comparison?.gaToday}
             />
             <ComparisonMetric
-              label="مبيعات المتجر — سلة"
+              label="مبيعات المتجر"
               current={comparison?.today?.total_sales}
               previous={comparison?.yesterday?.total_sales}
               formatter={formatSAR}
@@ -776,11 +776,11 @@ export default function PerformanceOverviewPage() {
         ) : (
           <div className="perf-kpi-grid">
             <KPICard
-              label="مبيعات المتجر — سلة"
+              label="مبيعات المتجر"
               value={formatSAR(summary.total_sales)}
               values={metricValues.total}
               color="#2870ff"
-              hint={data?.store?.complete ? `المتجر المربوط: ${data.store.store_name || "سلة"} — بعد استبعاد الملغي والمسترجع` : data?.store?.error || "جاري جلب طلبات سلة المباشرة"}
+              hint={data?.store?.complete ? `المتجر المربوط: ${data.store.store_name || "سلة"} — بعد استبعاد الملغي والمسترجع` : data?.store?.error || "جاري جلب طلبات المتجر"}
               Icon={TrendingUp}
               platform="total"
             />
@@ -794,7 +794,7 @@ export default function PerformanceOverviewPage() {
               platform="meta"
             />
             <KPICard
-              label="طلبات المتجر — سلة"
+              label="طلبات المتجر"
               value={formatNumber(summary.total_purchases)}
               values={metricValues.organic}
               color="var(--accent)"
@@ -802,11 +802,11 @@ export default function PerformanceOverviewPage() {
               Icon={Leaf}
             />
             <KPICard
-              label="متوسط قيمة الطلب — سلة"
+              label="متوسط قيمة الطلب — المتجر"
               value={formatSAR(summary.average_order_value)}
               values={metricValues.other}
               color="#8b5cf6"
-              hint="مبيعات سلة ÷ عدد الطلبات غير الملغاة"
+              hint="مبيعات المتجر ÷ عدد الطلبات غير الملغاة"
               Icon={Layers}
             />
             <KPICard
@@ -862,11 +862,11 @@ export default function PerformanceOverviewPage() {
 
           <footer className="perf-source-freshness">
             <div className={hourlyData?.sources?.salla?.success ? "connected" : "unavailable"}>
-              <span><i /> Salla</span>
+              <span><i /> المتجر</span>
               <strong>
                 {hourlyData?.sources?.salla?.success
                   ? `آخر جلب ${formatUpdateTime(hourlyData.sources.salla.fetched_at)}`
-                  : "غير متصل"}
+                  : hourlyData?.sources?.salla?.store_name ? hourlyData.sources.salla.error || "غير متاح" : "غير متصل"}
               </strong>
             </div>
             <div className={hourlyData?.sources?.ga4?.success ? "connected" : "unavailable"}>

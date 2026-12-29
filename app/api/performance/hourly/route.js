@@ -3,6 +3,7 @@ import { requireUser } from "../../../../lib/serverAuth";
 import { fetchSallaOrders } from "../../../../lib/sallaLive.mjs";
 import { sallaHourly } from "../../../../lib/storePerformance.mjs";
 import { getActiveWorkspace } from "../../../../lib/workspace";
+import { getCrmConnection } from "../../../../lib/crmConnection";
 import { getSallaConnection } from "../../../../lib/sallaToken";
 import { getGaConnection } from "../../../../lib/gaToken";
 import { getRiyadhDateRange } from "../../../../lib/riyadhDateRange.mjs";
@@ -45,7 +46,10 @@ function emptyHours() {
 }
 
 async function loadSalla(request, rows, today, yesterday) {
-  const { workspace, connection } = await getSallaConnection(request);
+  // The CRM reports whole days only. Do not chart another store's hours.
+  const { crm } = await getCrmConnection(request);
+  if (crm) return { store_name: crm.store_name, success: false, error: "مبيعات الـCRM متاحة باليوم فقط، بدون تفصيل بالساعة" };
+  const { connection } = await getSallaConnection(request);
   if (!connection) return { success: false, error: "NOT_CONNECTED" };
 
   const result = await fetchSallaOrders({ accessToken: connection.access_token, since: yesterday, until: today, timeBudgetMs: 35000 });

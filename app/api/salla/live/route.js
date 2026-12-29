@@ -19,6 +19,8 @@ import {
   summarizeAbandonedCarts,
   summarizeSallaOrders
 } from "../../../../lib/sallaLive.mjs";
+import { fetchCrmStore } from "../../../../lib/crmStore.mjs";
+import { getCrmConnection } from "../../../../lib/crmConnection";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -45,6 +47,19 @@ function readRange(params) {
   if (!PRESETS.includes(preset)) return { error: "Invalid date_preset" };
   const { from, to } = getRiyadhDateRange(preset);
   return { since: from, until: to, preset };
+}
+
+async function crmStoreView({ crm, since, until }) {
+  const store = await fetchCrmStore({ endpoint: crm.endpoint, since, until });
+  return json({
+    success: true,
+    source: "crm",
+    fetched_at: new Date().toISOString(),
+    store: { name: crm.store_name, merchant_id: null },
+    ...store,
+    abandoned_carts_error: null,
+    notes: ["Numbers come from the CRM, which is updated by Salla. Cancelled and returned orders are left out."]
+  });
 }
 
 async function storeView({ connection, since, until }) {
@@ -106,15 +121,18 @@ async function storeView({ connection, since, until }) {
   });
 }
 
-async function adsView({ workspaceId, connection, since, until, params }) {
+async function adsView({ workspaceId, connection, since, until, params, crm }) {
   const snap = params.get("snapchat_account_id") || "";
   const meta = params.get("meta_account_id") || "";
   for (const id of [snap, meta]) {
     if (id && !ID_RE.test(id)) return json({ success: false, error: "Invalid account id" }, 400);
   }
 
+  const storeTask = crm
+    ? fetchCrmStore({ endpoint: crm.endpoint, since, until }).then((data) => ({ crm: data, complete: data.complete }))
+    : fetchSallaOrders({ accessToken: connection.access_token, since, until, timeBudgetMs: 30000 });
   const [ordersResult, overviewResult] = await Promise.allSettled([
-    fetchSallaOrders({ accessToken: connection.access_token, since, until, timeBudgetMs: 30000 }),
+    storeTask,
     getPerformanceOverviewForWorkspace({
       workspaceId,
       datePreset: "custom",
@@ -133,7 +151,7 @@ async function adsView({ workspaceId, connection, since, until, params }) {
     return json({ success: false, error: error?.message || "Ad platforms request failed" }, error?.status || 502);
   }
 
-  const summary = summarizeSallaOrders(ordersResult.value.orders, { since, until });
+  const summary = ordersResult.value.crm || summarizeSallaOrders(ordersResult.value.orders, { since, until });
   const overview = overviewResult.value;
   const comparison = compareAttribution({
     storeOrders: summary.totals.valid_orders,
@@ -154,7 +172,7 @@ async function adsView({ workspaceId, connection, since, until, params }) {
     errors: overview.errors,
     notes: [
       "Store orders exclude cancelled, refunded and returned orders.",
-      "Platform purchases are what each ad platform attributes to itself (Snapchat 28-day swipe / 1-day view, Meta account default). When their sum is above the store's orders, the platforms are claiming the same orders."
+      "Platform purchases are what each ad platform attributes to itself (Snapchat 7-day swipe / 1-day view, Meta account default). When their sum is above the store's orders, the platforms are claiming the same orders."
     ]
   });
 }
@@ -171,8 +189,11 @@ export async function GET(request) {
 
   let workspace;
   let connection;
+  let crm;
   try {
-    ({ workspace, connection } = await getSallaConnection(request));
+    // A connected CRM is the store's source; the Salla connection is the fallback.
+    ({ workspace, crm } = await getCrmConnection(request));
+    if (!crm) ({ connection } = await getSallaConnection(request));
   } catch (error) {
     return json({ success: false, error: error.message || "Workspace error" }, error.status || 500);
   }
@@ -186,7 +207,7 @@ export async function GET(request) {
     }
   }
 
-  if (!connection?.access_token) {
+  if (!crm && !connection?.access_token) {
     return json({ success: false, error: "NOT_CONNECTED" }, 401);
   }
 
@@ -194,8 +215,8 @@ export async function GET(request) {
   if (range.error) return json({ success: false, error: range.error }, 400);
 
   try {
-    if (view === "ads") return await adsView({ workspaceId: workspace.id, connection, ...range, params });
-    if (view === "store") return await storeView({ connection, ...range });
+    if (view === "ads") return await adsView({ workspaceId: workspace.id, connection, ...range, params, crm });
+    if (view === "store") return crm ? await crmStoreView({ crm, ...range }) : await storeView({ connection, ...range });
     return json({ success: false, error: "Invalid view" }, 400);
   } catch (error) {
     return json({ success: false, error: error.message || "Salla live request failed" }, error.status || 500);

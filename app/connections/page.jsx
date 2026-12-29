@@ -2,6 +2,7 @@
 
 import PlatformLogo from "../../components/PlatformLogo";
 import GoogleAdsConnection from "../../components/GoogleAdsConnection";
+import CrmConnection from "../../components/CrmConnection";
 import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, XCircle, AlertTriangle, RefreshCw, Circle } from "lucide-react";
@@ -143,6 +144,7 @@ function ConnectionsPageInner() {
         </p>
       </div>
 
+      <CrmConnection />
       <GoogleAdsConnection />
 
       {/* ── Active Platforms ── */}
