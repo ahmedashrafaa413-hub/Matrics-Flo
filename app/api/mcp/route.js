@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "../../../lib/supabaseServer";
 import { userHasWorkspaceAccess, getUserWorkspaces } from "../../../lib/workspace";
 import { consumeRateLimit } from "../../../lib/rateLimit.mjs";
+import { clientMayUseTool, isReadOnlyClient, oauthClientId } from "../../../lib/mcpClientAccess.mjs";
 import { listCanonicalFields } from "../../../lib/mcpFieldDictionary.mjs";
 import {
   getAdAccounts,
@@ -407,12 +408,15 @@ export async function POST(request) {
     user = data.user;
   } catch { return fail(id, -32001, "Invalid or expired access token", 401); }
   if (user.id !== ownerId) return fail(id, -32003, "AI integration is not enabled for this account", 403);
+  // Read only after getUser verified the token.
+  const clientId = oauthClientId(token);
 
   // Shared database-backed limit, fail closed if storage is unavailable.
   try {
     const quota = await consumeRateLimit({
       scope: "private_mcp",
-      identity: user.id,
+      // A read-only client gets its own allowance, so its background reads cannot block the owner's Claude.
+      identity: isReadOnlyClient(clientId) ? `${user.id}:${clientId}` : user.id,
       limit: 60,
       windowSeconds: 60
     });
@@ -429,7 +433,7 @@ export async function POST(request) {
   }
   if (body.method === "notifications/initialized") return new Response(null, { status: 202, headers: { "Cache-Control": "no-store" } });
   if (body.method === "ping") return rpc(id, {});
-  if (body.method === "tools/list") return rpc(id, { tools: [ACCOUNTS_TOOL, FIELDS_TOOL, WORKSPACES_TOOL, TOOL, LIST_AD_ACCOUNTS_TOOL, GET_META_INSIGHTS_TOOL, GET_SNAPCHAT_INSIGHTS_TOOL, GET_SNAPCHAT_CHANGE_HISTORY_TOOL, GET_GA4_OVERVIEW_TOOL, SNAP_LIST_CHANGES_TOOL, SNAP_PROPOSE_CHANGE_TOOL, SNAP_PROPOSE_UNDO_TOOL, GET_TIKTOK_INSIGHTS_TOOL, GET_GOOGLE_ADS_INSIGHTS_TOOL, GET_GOOGLE_ADS_CHANGE_HISTORY_TOOL, GET_STORE_SALES_TOOL, ...CAMPAIGN_TOOLS] });
+  if (body.method === "tools/list") return rpc(id, { tools: [ACCOUNTS_TOOL, FIELDS_TOOL, WORKSPACES_TOOL, TOOL, LIST_AD_ACCOUNTS_TOOL, GET_META_INSIGHTS_TOOL, GET_SNAPCHAT_INSIGHTS_TOOL, GET_SNAPCHAT_CHANGE_HISTORY_TOOL, GET_GA4_OVERVIEW_TOOL, SNAP_LIST_CHANGES_TOOL, SNAP_PROPOSE_CHANGE_TOOL, SNAP_PROPOSE_UNDO_TOOL, GET_TIKTOK_INSIGHTS_TOOL, GET_GOOGLE_ADS_INSIGHTS_TOOL, GET_GOOGLE_ADS_CHANGE_HISTORY_TOOL, GET_STORE_SALES_TOOL, ...CAMPAIGN_TOOLS].filter((tool) => clientMayUseTool(clientId, tool.name)) });
   if (body.method !== "tools/call") return fail(id, -32601, "Method not found", 404);
 
   const { name, arguments: args = {} } = body.params || {};
@@ -459,6 +463,7 @@ export async function POST(request) {
   };
   const allowedArgs = TOOL_ARGS[name];
   if (!allowedArgs) return fail(id, -32602, "Unknown tool");
+  if (!clientMayUseTool(clientId, name)) return fail(id, -32003, "This connection is read-only", 403);
   if (Object.keys(args).some((key) => !allowedArgs.includes(key))) return fail(id, -32602, "Unexpected arguments");
 
   // Tool failures are returned as MCP tool errors (HTTP 200, isError) so the

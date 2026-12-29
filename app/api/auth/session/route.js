@@ -4,6 +4,7 @@ import {
   AUTH_COOKIE_NAMES,
   normalizeSessionMaxAge
 } from "../../../../lib/authFoundation.mjs";
+import { oauthClientId } from "../../../../lib/mcpClientAccess.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +52,7 @@ export async function POST(request) {
     const supabase = getSupabasePublicClient();
     const { data, error } = await supabase.auth.getUser(accessToken);
 
-    if (error || !data?.user) {
+    if (error || !data?.user || oauthClientId(accessToken) !== null) {
       return NextResponse.json(
         {
           success: false,
