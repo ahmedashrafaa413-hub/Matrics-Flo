@@ -1,0 +1,1 @@
+import test from "node:test";import assert from "node:assert/strict";import {gtmText} from "../app/gtm/gtmText.mjs";test("Arabic UI labels and unchanged user data",()=>{assert.equal(gtmText("Published version",true),"النسخة المنشورة");assert.equal(gtmText("Published version",false),"Published version");assert.equal(gtmText("purchase",true),"purchase");});
