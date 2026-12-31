@@ -1,6 +1,7 @@
 import {NextResponse} from "next/server";
 import {getGtmConnection} from "../../../../lib/gtmConnection";
 import {gtmAllowed,gtmList,auditGtm,conversionReview} from "../../../../lib/gtmApi.mjs";
+import {publishedVersion,trackingAudit,compareInventory} from "../../../../lib/gtmAudit.mjs";
 export const dynamic="force-dynamic";
 export async function GET(request){
  try{
@@ -17,6 +18,8 @@ export async function GET(request){
  if(!w)return NextResponse.json({connected:true,workspaces:(await list(base,"workspace")).map(({workspaceId,name})=>({id:workspaceId,name}))});
  const [tags,triggers,variables]=await Promise.all([list(base+"/"+w+"/tags","tag"),list(base+"/"+w+"/triggers","trigger"),list(base+"/"+w+"/variables","variable")]);
  const safe=rows=>rows.map(({name,type,paused})=>({name,type,paused:Boolean(paused)}));
- return NextResponse.json({connected:true,tags:safe(tags),triggers:safe(triggers),variables:safe(variables),issues:auditGtm(tags,triggers),conversions:conversionReview(tags)});
+ const live=await publishedVersion(a,c,connection.access_token).catch(()=>({available:false,reason:"Published version request failed"}));
+ const published=live.available?{available:true,id:live.id,counts:{tags:live.tags.length,triggers:live.triggers.length,variables:live.variables.length},audit:trackingAudit(live.tags),diff:compareInventory({tags,triggers,variables},live)}:live;
+ return NextResponse.json({published,audit:trackingAudit(tags),connected:true,tags:safe(tags),triggers:safe(triggers),variables:safe(variables),issues:auditGtm(tags,triggers),conversions:conversionReview(tags)});
  }catch(e){return NextResponse.json({error:"Unable to retrieve GTM data; check access and API configuration"},{status:e.status||502});}
 }
