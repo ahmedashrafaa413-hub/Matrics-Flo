@@ -70,6 +70,7 @@ export function middleware(request) {
     pathname.startsWith("/meta") ||
     pathname.startsWith("/snapchat") ||
     pathname.startsWith("/salla") ||
+    pathname.startsWith("/gtm") ||
     pathname.startsWith("/ga") ||
     pathname.startsWith("/connections") ||
     pathname.startsWith("/settings") ||
@@ -97,6 +98,7 @@ export const config = {
     "/snapchat/:path*",
     "/salla/:path*",
     "/ga/:path*",
+    "/gtm/:path*",
     "/connections/:path*",
     "/settings/:path*",
     "/agency/:path*",
