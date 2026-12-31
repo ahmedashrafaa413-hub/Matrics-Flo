@@ -3,13 +3,13 @@ import { NextResponse } from "next/server";
 import { getActiveWorkspace } from "../../../../lib/workspace";
 import { encryptSecret } from "../../../../lib/tokenEncryption.mjs";
 import { createOAuthState, setOAuthStateCookie } from "../../../../lib/oauthFoundation.mjs";
-import { gtmConfiguration, GTM_SCOPE } from "../../../../lib/gtmApi.mjs";
+import { gtmAllowed, GTM_SCOPE } from "../../../../lib/gtmApi.mjs";
 export const dynamic = "force-dynamic";
 export async function GET(request) {
   try {
     const { user, workspace } = await getActiveWorkspace(request);
     if (!["owner", "admin"].includes(workspace.role)) return NextResponse.json({ success: false, error: "Workspace administrator required" }, { status: 403 });
-    if (!gtmConfiguration().configured) return NextResponse.json({ success: false, error: "Google Tag Manager setup is incomplete" }, { status: 503 });
+    if (!gtmAllowed(user)) return NextResponse.json({ success: false, error: "Google Tag Manager setup is incomplete" }, { status: 503 });
     const redirectUri = new URL(process.env.GTM_REDIRECT_URI);
     const appOrigin = process.env.NODE_ENV === "production" ? "https://www.metricsflo.com" : new URL(request.url).origin;
     if (redirectUri.origin !== appOrigin || redirectUri.pathname !== "/api/gtm/callback") throw new Error("Invalid Google Tag Manager callback configuration");

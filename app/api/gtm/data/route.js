@@ -1,11 +1,11 @@
 import {NextResponse} from "next/server";
 import {getGtmConnection} from "../../../../lib/gtmConnection";
-import {gtmConfiguration,gtmList,auditGtm} from "../../../../lib/gtmApi.mjs";
+import {gtmAllowed,gtmList,auditGtm,conversionReview} from "../../../../lib/gtmApi.mjs";
 export const dynamic="force-dynamic";
 export async function GET(request){
  try{
- if(!gtmConfiguration().configured)return NextResponse.json({error:"GTM test integration is not enabled"},{status:503});
- const {connection}=await getGtmConnection(request);
+ const {user,connection}=await getGtmConnection(request);
+ if(!gtmAllowed(user))return NextResponse.json({error:"GTM test integration is not enabled for this user"},{status:403});
  if(!connection)return NextResponse.json({connected:false});
  const p=new URL(request.url).searchParams;
  const a=p.get("account"),c=p.get("container"),w=p.get("workspace");
@@ -17,6 +17,6 @@ export async function GET(request){
  if(!w)return NextResponse.json({connected:true,workspaces:(await list(base,"workspace")).map(({workspaceId,name})=>({id:workspaceId,name}))});
  const [tags,triggers,variables]=await Promise.all([list(base+"/"+w+"/tags","tag"),list(base+"/"+w+"/triggers","trigger"),list(base+"/"+w+"/variables","variable")]);
  const safe=rows=>rows.map(({name,type,paused})=>({name,type,paused:Boolean(paused)}));
- return NextResponse.json({connected:true,tags:safe(tags),triggers:safe(triggers),variables:safe(variables),issues:auditGtm(tags,triggers)});
+ return NextResponse.json({connected:true,tags:safe(tags),triggers:safe(triggers),variables:safe(variables),issues:auditGtm(tags,triggers),conversions:conversionReview(tags)});
  }catch(e){return NextResponse.json({error:"Unable to retrieve GTM data; check access and API configuration"},{status:e.status||502});}
 }

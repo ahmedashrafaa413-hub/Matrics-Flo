@@ -14,5 +14,6 @@ export default function GtmPage(){
  {a&&select("Container",c,v=>{C(v);W("");SW([])},containers)}
  {c&&select("GTM workspace",w,W,workspaces)}
  {["tags","triggers","variables"].map(k=>data[k]&&<section className="dash-chart-card" key={k}><h2>{k} ({data[k].length})</h2><ul>{data[k].map((r,i)=><li key={i}>{r.name} — {r.type}{r.paused?" (paused)":""}</li>)}</ul></section>)}
+ {data.conversions&&<section className="dash-chart-card"><h2>Conversion configuration review</h2>{data.conversions.map(r=><p key={r.event}><strong>{r.event}</strong>: {r.candidates.length} explicit event tag(s). {r.recommendation}</p>)}</section>}
  {data.issues&&<section className="dash-chart-card"><h2>Configuration review</h2>{data.issues.length?data.issues.map((r,i)=><p key={i}>{r.tag}: {r.message}</p>):<p>No issues identified by these limited checks.</p>}</section>}</main>;
 }

@@ -4,12 +4,12 @@ import { getActiveWorkspace } from "../../../../lib/workspace";
 import { decryptSecret } from "../../../../lib/tokenEncryption.mjs";
 import { verifyOAuthState, clearOAuthStateCookie } from "../../../../lib/oauthFoundation.mjs";
 import { upsertPlatformConnection } from "../../../../lib/platformConnections";
-import { validateOAuthContext, GTM_SCOPE, GTM_ACCOUNT_ID, gtmConfiguration } from "../../../../lib/gtmApi.mjs";
+import { validateOAuthContext, GTM_SCOPE, GTM_ACCOUNT_ID, gtmAllowed } from "../../../../lib/gtmApi.mjs";
 export const dynamic = "force-dynamic";
 export async function GET(request) {
   const origin = process.env.NODE_ENV === "production" ? "https://www.metricsflo.com" : new URL(request.url).origin;
   const finish = (status) => {
-    const response = clearOAuthStateCookie(NextResponse.redirect(origin + "/connections?gtm=" + status), "gtm");
+    const response = clearOAuthStateCookie(NextResponse.redirect(origin + "/gtm?gtm=" + status), "gtm");
     response.cookies.set("metricsflo_gtm_context", "", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/api/gtm", maxAge: 0 });
     return response;
   };
@@ -20,7 +20,7 @@ export async function GET(request) {
     const context = JSON.parse(decryptSecret(request.cookies.get("metricsflo_gtm_context")?.value || "") || "null");
     if (!validateOAuthContext(context, { userId: user.id, workspaceId: workspace.id })) return finish("workspace_changed");
     if (params.has("error")) return finish("denied");
-    if (!params.get("code") || !gtmConfiguration().configured) return finish("setup_required");
+    if (!params.get("code") || !gtmAllowed(user)) return finish("setup_required");
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15000);
     let response, data;
