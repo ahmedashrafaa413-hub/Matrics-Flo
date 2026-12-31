@@ -2,6 +2,7 @@ import {NextResponse} from "next/server";
 import {getGtmConnection} from "../../../../lib/gtmConnection";
 import {gtmAllowed,gtmList,auditGtm,conversionReview} from "../../../../lib/gtmApi.mjs";
 import {publishedVersion,trackingAudit,compareInventory} from "../../../../lib/gtmAudit.mjs";
+import {configurationHealth,validationChecklist} from "../../../../lib/gtmHealth.mjs";
 export const dynamic="force-dynamic";
 export async function GET(request){
  try{
@@ -20,6 +21,6 @@ export async function GET(request){
  const safe=rows=>rows.map(({name,type,paused})=>({name,type,paused:Boolean(paused)}));
  const live=await publishedVersion(a,c,connection.access_token).catch(()=>({available:false,reason:"Published version request failed"}));
  const published=live.available?{available:true,id:live.id,counts:{tags:live.tags.length,triggers:live.triggers.length,variables:live.variables.length},audit:trackingAudit(live.tags),diff:compareInventory({tags,triggers,variables},live)}:live;
- return NextResponse.json({published,audit:trackingAudit(tags),connected:true,tags:safe(tags),triggers:safe(triggers),variables:safe(variables),issues:auditGtm(tags,triggers),conversions:conversionReview(tags)});
+ return NextResponse.json({health:configurationHealth(published.audit, published.available),validationChecklist,published,audit:trackingAudit(tags),connected:true,tags:safe(tags),triggers:safe(triggers),variables:safe(variables),issues:auditGtm(tags,triggers),conversions:conversionReview(tags)});
  }catch(e){return NextResponse.json({error:"Unable to retrieve GTM data; check access and API configuration"},{status:e.status||502});}
 }
