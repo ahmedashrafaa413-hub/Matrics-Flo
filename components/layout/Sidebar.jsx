@@ -1,5 +1,6 @@
 "use client";
 
+import {useGtmStatus} from "../GtmConnection";
 import PlatformLogo from "../PlatformLogo";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -169,6 +170,7 @@ function SidebarLink({ item }) {
 
 export default function Sidebar({open=false}) {
   const { t } = useLanguage();
+  const gtm = useGtmStatus();
 
   return (
     <aside id="metrics-navigation" className={`sidebar${open?" is-open":""}`}>
@@ -208,7 +210,7 @@ export default function Sidebar({open=false}) {
       {/* Channels Nav */}
       <nav className="sidebar-nav sidebar-nav-channels">
         <div className="sidebar-section-label">{t("common.channels")}</div>
-        {channels.map((item) => (
+        {(gtm?.available ? [...channels,{label:"Google Tag Manager",href:"/gtm",Icon:Layers}] : channels).map((item) => (
           <SidebarLink key={item.href} item={item} />
         ))}
       </nav>

@@ -2,6 +2,7 @@
 
 import PlatformLogo from "../../components/PlatformLogo";
 import GoogleAdsConnection from "../../components/GoogleAdsConnection";
+import GtmConnection from "../../components/GtmConnection";
 import CrmConnection from "../../components/CrmConnection";
 import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
@@ -146,6 +147,7 @@ function ConnectionsPageInner() {
 
       <CrmConnection />
       <GoogleAdsConnection />
+      <GtmConnection />
 
       {/* ── Active Platforms ── */}
       <div style={{ display: "flex", flexDirection: "column", gap: 14, marginBottom: 24 }}>
