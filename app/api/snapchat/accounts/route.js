@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSnapchatToken } from "../../../../lib/snapchatToken";
+import { createSupabaseAdminClient } from "../../../../lib/supabaseServer";
 import {
   getPlatformConnection,
   upsertPlatformConnection
@@ -97,7 +98,7 @@ function normalizeAccount(account, organizationId = "") {
 }
 
 async function saveAccountsToWorkspace(request, accounts) {
-  const { connection: defaultConnection } = await getPlatformConnection({
+  const { workspace, connection: defaultConnection } = await getPlatformConnection({
     request,
     provider: "snapchat",
     accountId: "snapchat_default",
@@ -112,10 +113,25 @@ async function saveAccountsToWorkspace(request, accounts) {
     };
   }
 
+  // Every write checks the session again, so only new or changed accounts are saved.
+  const { data: existing } = await createSupabaseAdminClient()
+    .from("platform_connections")
+    .select("account_id,account_name,account_currency,is_active,metadata")
+    .eq("workspace_id", workspace.id)
+    .eq("provider", "snapchat");
+  const known = new Map((existing || []).map((row) => [row.account_id, row]));
+  const unchanged = (account) => {
+    const row = known.get(account.id);
+    return Boolean(row?.is_active) && row.account_name === account.name && row.account_currency === (account.currency || "USD") &&
+      row.metadata?.organization_id === account.org_id && row.metadata?.status === account.status &&
+      row.metadata?.timezone === account.timezone && row.metadata?.parent_connection_id === defaultConnection.id;
+  };
+
   let saved = 0;
   const errors = [];
 
-  for (const account of accounts) {
+  await Promise.all(accounts.map(async (account) => {
+    if (unchanged(account)) { saved += 1; return; }
     try {
       await upsertPlatformConnection({
         request,
@@ -145,7 +161,7 @@ async function saveAccountsToWorkspace(request, accounts) {
         error: error.message
       });
     }
-  }
+  }));
 
   return {
     saved,
@@ -200,11 +216,11 @@ export async function GET(request) {
     const allAccounts = [];
     const errors = [];
 
-    for (const org of organizations) {
-      const accountsResult = await snapFetch(
-        `/organizations/${encodeURIComponent(org.id)}/adaccounts`,
-        token
-      );
+    const accountResults = await Promise.all(organizations.map((org) =>
+      snapFetch(`/organizations/${encodeURIComponent(org.id)}/adaccounts`, token)));
+
+    for (const [index, org] of organizations.entries()) {
+      const accountsResult = accountResults[index];
 
       if (!accountsResult.ok) {
         errors.push({
