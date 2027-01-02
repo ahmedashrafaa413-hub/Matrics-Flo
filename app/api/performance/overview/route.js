@@ -117,7 +117,7 @@ async function buildOverview(request) {
     base_currency: "SAR", date_preset: preset, summary, sources,
     store: { ...storeData, error: storeData?.error || store.error || null },
     spend_sources: spendRows, spend_totals: totals,
-    debug: [...spendRows.map(row => ({ source: row.source, success: row.data_status === "complete" && row.metrics_status === "complete", error: row.error || row.metrics_error || null })),
+    debug: [...spendRows.map(row => ({ source: row.source, success: row.data_status === "complete" && ["complete", "stale", "pending"].includes(row.metrics_status), error: row.error || row.metrics_error || null })),
       { source: storeName, success: storeAvailable, error: storeData?.error || store.error || null }],
     note: "سلة (مباشرة أو عن طريق الـCRM) مصدر مبيعات المتجر والطلبات، مع استبعاد الملغي والمسترجع. جدول الإعلانات يعرض ما تنسبه كل منصة لنفسها؛ قد تتداخل المشتريات بين المنصات ولا تساوي مبيعات المتجر. العملات SAR وUSD فقط؛ USD × 3.75. TikTok وGoogle حسب إعدادات إسناد الحساب وSnapchat على 7/1."
   }, { headers: { "Cache-Control": "private, no-store" } });

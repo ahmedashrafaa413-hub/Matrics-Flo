@@ -25,7 +25,7 @@ import {
   Store,
   Sigma,
 } from "lucide-react";
-import { apiGet } from "../../lib/api";
+import { apiGet, apiPost } from "../../lib/api";
 import { getSetting, saveSetting } from "../../lib/storage";
 import { formatSAR as rawFormatSAR, formatNumber as rawFormatNumber, formatROAS as rawFormatROAS } from "../../lib/currency";
 import { createRequestGate } from "../../lib/performanceAvailability.mjs";
@@ -122,6 +122,13 @@ function formatUpdateTime(value) {
     hour: "numeric",
     minute: "2-digit",
   }).format(new Date(value));
+}
+
+// Snapchat's conversions arrive after the rest of the page, or show the last saved answer first.
+function metricsNote(row, snapchatFailed) {
+  if (row.metrics_status === "stale") return `أرقام ${formatUpdateTime(row.metrics_as_of)} — ${snapchatFailed ? "تعذر التحديث" : "جاري التحديث…"}`;
+  if (row.metrics_status === "pending") return snapchatFailed ? "تعذر جلب التحويلات؛ اضغط تحديث" : "جاري جلب التحويلات من Snapchat…";
+  return row.metrics_error || "تعذر جلب مؤشرات التحويل";
 }
 
 /* ─── Small components ──────────────────────────────────────────────────── */
@@ -380,6 +387,9 @@ export default function PerformanceOverviewPage() {
   const [activeTab,         setActiveTab]         = useState("all");
   const [showFilters,       setShowFilters]       = useState(true);
   const [loadingAccounts,   setLoadingAccounts]   = useState(true);
+  // The saved accounts are enough to start; the account lists load alongside.
+  const [ready,             setReady]             = useState(false);
+  const [snapchatFailed,    setSnapchatFailed]    = useState(false);
   const [loadingData,       setLoadingData]       = useState(false);
   const [error,             setError]             = useState("");
   const [accountsError,     setAccountsError]     = useState("");
@@ -395,6 +405,7 @@ export default function PerformanceOverviewPage() {
   const dataGate = useRef(createRequestGate());
   const comparisonGate = useRef(createRequestGate());
   const hourlyGate = useRef(createRequestGate());
+  const snapchatRun = useRef("");
   /* Data loaders */
   const loadAccounts = useCallback(async () => {
     setLoadingAccounts(true);
@@ -415,9 +426,13 @@ export default function PerformanceOverviewPage() {
       const savedGoogle = getSetting("primary_google_ads_account", "");
       const tt = nextTiktok.find(account => getAccountId(account) === savedTiktok);
       const gg = nextGoogle.find(account => getAccountId(account) === savedGoogle);
-      setTiktokAccountId(tt ? getAccountId(tt) : "");
-      setGoogleAccountId(gg ? getAccountId(gg) : "");
-      setGoogleManagerId(gg?.manager_id || "");
+      // A list that failed to load says nothing about the saved account.
+      if (tiktokRes.status === "fulfilled") setTiktokAccountId(tt ? getAccountId(tt) : "");
+      if (googleRes.status === "fulfilled") {
+        setGoogleAccountId(gg ? getAccountId(gg) : "");
+        setGoogleManagerId(gg?.manager_id || "");
+        saveSetting("primary_google_ads_manager", gg?.manager_id || "");
+      }
       const errors       = [];
       if (tiktokRes.status === "rejected") errors.push("TikTok: تعذر جلب الحسابات");
       if (googleRes.status === "rejected") errors.push("Google Ads: راجع اتصال API ومستوى الوصول");
@@ -434,22 +449,26 @@ export default function PerformanceOverviewPage() {
       const metaId  = meta ? getAccountId(meta) : "";
       const snapId  = snap ? getAccountId(snap) : "";
 
-      setMetaAccountId(metaId);
-      setSnapchatAccountId(snapId);
+      if (metaRes.status === "fulfilled") setMetaAccountId(metaId);
+      if (snapRes.status === "fulfilled") setSnapchatAccountId(snapId);
       if (metaId) saveSetting("primary_meta_account",     metaId);
       if (snapId) saveSetting("primary_snapchat_account", snapId);
     } catch (err) {
       setAccountsError(err.message || "تعذر تحميل الحسابات");
     } finally {
       setLoadingAccounts(false);
+      setReady(true);
     }
   }, []);
 
-  const loadData = useCallback(async () => {
+  // silent: replace the numbers in place, without the loading state.
+  const loadData = useCallback(async ({ silent = false } = {}) => {
     const requestId = dataGate.current.begin();
-    setData(null);
-    setLoadingData(true);
-    setError("");
+    if (!silent) {
+      setData(null);
+      setLoadingData(true);
+      setError("");
+    }
     try {
       const params = new URLSearchParams({ date_preset: datePreset, salla_currency: "SAR" });
       if (metaAccountId)     params.set("meta_account_id",     metaAccountId);
@@ -460,45 +479,35 @@ export default function PerformanceOverviewPage() {
       const result = await apiGet(`/api/performance/overview?${params}`);
       if (dataGate.current.accepts(requestId)) setData(result);
     } catch (err) {
-      if (dataGate.current.accepts(requestId)) setError(err.message || "تعذر تحميل نظرة الأداء");
+      if (!dataGate.current.accepts(requestId)) return;
+      if (silent) setSnapchatFailed(true);
+      else setError(err.message || "تعذر تحميل نظرة الأداء");
     } finally {
       if (dataGate.current.accepts(requestId)) setLoadingData(false);
     }
   }, [datePreset, metaAccountId, snapchatAccountId, tiktokAccountId, googleAccountId, googleManagerId]);
-
-  const performanceUrl = useCallback(
-    (preset) => {
-      const params = new URLSearchParams({ date_preset: preset, salla_currency: "SAR" });
-      if (metaAccountId)     params.set("meta_account_id",     metaAccountId);
-      if (snapchatAccountId) params.set("snapchat_account_id", snapchatAccountId);
-      if (tiktokAccountId) params.set("tiktok_account_id", tiktokAccountId);
-      if (googleAccountId) params.set("google_ads_account_id", googleAccountId);
-      if (googleManagerId) params.set("google_manager_id", googleManagerId);
-      return `/api/performance/overview?${params}`;
-    },
-    [metaAccountId, snapchatAccountId, tiktokAccountId, googleAccountId, googleManagerId]
-  );
 
   const loadDailyComparison = useCallback(async () => {
     const requestId = comparisonGate.current.begin();
     setComparison(null);
     setComparisonLoading(true);
     const results = await Promise.allSettled([
-      apiGet(performanceUrl("today")),
-      apiGet(performanceUrl("yesterday")),
+      apiGet("/api/salla/summary?date_preset=today"),
+      apiGet("/api/salla/summary?date_preset=yesterday"),
       apiGet("/api/ga/overview?range=today"),
       apiGet("/api/ga/overview?range=yesterday"),
     ]);
     if (!comparisonGate.current.accepts(requestId)) return;
     const val = (i) => (results[i].status === "fulfilled" ? results[i].value : null);
+    const store = (i) => (val(i)?.complete ? { total_sales: val(i).total_sales, total_purchases: val(i).total_orders } : null);
     setComparison({
-      today:       val(0)?.summary  || null,
-      yesterday:   val(1)?.summary  || null,
+      today:       store(0),
+      yesterday:   store(1),
       gaToday:     val(2)?.metrics  || null,
       gaYesterday: val(3)?.metrics  || null,
     });
     setComparisonLoading(false);
-  }, [performanceUrl]);
+  }, []);
 
   const loadRealtime = useCallback(async () => {
     try {
@@ -525,6 +534,7 @@ export default function PerformanceOverviewPage() {
   }, [hourlyDate]);
 
   const refreshPage = useCallback(() => {
+    snapchatRun.current = "";
     loadData();
     loadDailyComparison();
     loadRealtime();
@@ -532,9 +542,33 @@ export default function PerformanceOverviewPage() {
   }, [loadData, loadDailyComparison, loadRealtime, loadHourlyData]);
 
   /* Effects */
-  useEffect(() => { loadAccounts(); }, [loadAccounts]);
-  useEffect(() => { if (!loadingAccounts) loadData(); return () => dataGate.current.invalidate(); }, [loadingAccounts, loadData]);
-  useEffect(() => { if (!loadingAccounts) loadDailyComparison(); return () => comparisonGate.current.invalidate(); }, [loadingAccounts, loadDailyComparison]);
+  useEffect(() => {
+    const meta = getSetting("primary_meta_account", ""), snap = getSetting("primary_snapchat_account", "");
+    if (meta || snap) {
+      setMetaAccountId(meta);
+      setSnapchatAccountId(snap);
+      setTiktokAccountId(getSetting("primary_tiktok_account", ""));
+      setGoogleAccountId(getSetting("primary_google_ads_account", ""));
+      setGoogleManagerId(getSetting("primary_google_ads_manager", ""));
+      setReady(true);
+    }
+    loadAccounts();
+  }, [loadAccounts]);
+  useEffect(() => { if (ready) loadData(); return () => dataGate.current.invalidate(); }, [ready, loadData]);
+  useEffect(() => { loadDailyComparison(); return () => comparisonGate.current.invalidate(); }, [loadDailyComparison]);
+  // The page never waits for Snapchat's conversions: it shows the saved ones, asks for
+  // new ones once per load, then replaces the numbers in place.
+  const snapchatStatus = data?.spend_sources?.find((row) => row.key === "snapchat")?.metrics_status;
+  useEffect(() => {
+    if (loadingData || !["stale", "pending"].includes(snapchatStatus)) return;
+    const run = `${snapchatAccountId}:${datePreset}`;
+    if (snapchatRun.current === run) return;
+    snapchatRun.current = run;
+    setSnapchatFailed(false);
+    apiPost("/api/snapchat/totals", { account_id: snapchatAccountId, date_preset: datePreset }, { timeoutMs: 120000 })
+      .then(() => { if (snapchatRun.current === run) loadData({ silent: true }); })
+      .catch(() => { if (snapchatRun.current === run) setSnapchatFailed(true); });
+  }, [snapchatStatus, loadingData, snapchatAccountId, datePreset, loadData]);
   useEffect(() => {
     loadRealtime();
     const id = window.setInterval(loadRealtime, 30_000);
@@ -671,7 +705,8 @@ export default function PerformanceOverviewPage() {
           <label><span>حساب Google Ads</span>
             <select value={googleAccountId} disabled={loadingAccounts} onChange={event => {
               setGoogleAccountId(event.target.value); saveSetting("primary_google_ads_account", event.target.value);
-              setGoogleManagerId(googleAccounts.find(account => getAccountId(account) === event.target.value)?.manager_id || "");
+              const managerId = googleAccounts.find(account => getAccountId(account) === event.target.value)?.manager_id || "";
+              setGoogleManagerId(managerId); saveSetting("primary_google_ads_manager", managerId);
             }}>
               <option value="">اختر حساب Google Ads</option>
               {googleAccounts.map(account => <option key={getAccountId(account)} value={getAccountId(account)}>{getAccountName(account)} — {account.currency || "تحقق من الوصول"}</option>)}
@@ -816,7 +851,7 @@ export default function PerformanceOverviewPage() {
               value={formatSAR(summary.total_ads_sales)}
               values={metricValues.ads}
               color="var(--meta)"
-              hint="مبيعات منسوبة للمنصات؛ قد تتداخل بينها"
+              hint={snapchatStatus === "pending" && !snapchatFailed ? "في انتظار تحويلات Snapchat…" : "مبيعات منسوبة للمنصات؛ قد تتداخل بينها"}
               Icon={Megaphone}
               platform="meta"
             />
@@ -985,7 +1020,7 @@ export default function PerformanceOverviewPage() {
                     <td>{formatNumber(row.clicks)}</td>
                     <td>{formatNumber(row.purchases)}</td>
                     <td>{formatSAR(row.cost_per_purchase)}</td>
-                    <td>{formatSAR(row.sales)}{row.type === "ads" && row.metrics_status !== "complete" && <small style={{ display: "block", color: "var(--muted)" }}>{row.metrics_error || "تعذر جلب مؤشرات التحويل"}</small>}</td>
+                    <td>{formatSAR(row.sales)}{row.type === "ads" && row.metrics_status !== "complete" && <small style={{ display: "block", color: "var(--muted)" }}>{metricsNote(row, snapchatFailed)}</small>}</td>
                     <td style={{ color: roasColor(row.roas) }}>
                       {formatROAS(row.roas)}
                     </td>
