@@ -407,6 +407,7 @@ export default function PerformanceOverviewPage() {
   const hourlyGate = useRef(createRequestGate());
   const snapchatRun = useRef("");
   const latestLoadData = useRef(null);
+  const shownData = useRef(null);
   /* Data loaders */
   const loadAccounts = useCallback(async () => {
     setLoadingAccounts(true);
@@ -478,10 +479,13 @@ export default function PerformanceOverviewPage() {
       if (googleAccountId) params.set("google_ads_account_id", googleAccountId);
       if (googleManagerId) params.set("google_manager_id", googleManagerId);
       const result = await apiGet(`/api/performance/overview?${params}`);
-      if (dataGate.current.accepts(requestId)) setData(result);
+      if (!dataGate.current.accepts(requestId)) return;
+      // A background reload never replaces numbers on screen with a failed Snapchat row.
+      if (silent && shownData.current && result.spend_sources?.find((row) => row.key === "snapchat")?.data_status === "unavailable") setSnapchatFailed(true);
+      else setData(result);
     } catch (err) {
       if (!dataGate.current.accepts(requestId)) return;
-      if (silent) setSnapchatFailed(true);
+      if (silent && shownData.current) setSnapchatFailed(true);
       else setError(err.message || "تعذر تحميل نظرة الأداء");
     } finally {
       if (dataGate.current.accepts(requestId)) setLoadingData(false);
@@ -558,11 +562,12 @@ export default function PerformanceOverviewPage() {
   useEffect(() => { if (ready) loadData(); return () => dataGate.current.invalidate(); }, [ready, loadData]);
   useEffect(() => { loadDailyComparison(); return () => comparisonGate.current.invalidate(); }, [loadDailyComparison]);
   useEffect(() => { latestLoadData.current = loadData; }, [loadData]);
+  useEffect(() => { shownData.current = data; }, [data]);
   // The page never waits for Snapchat's conversions: it shows the saved ones, asks for
   // new ones once per load, then replaces the numbers in place.
   const snapchatStatus = data?.spend_sources?.find((row) => row.key === "snapchat")?.metrics_status;
   useEffect(() => {
-    if (loadingData || !["stale", "pending"].includes(snapchatStatus)) return;
+    if (loadingData || !snapchatAccountId || !["stale", "pending"].includes(snapchatStatus)) return;
     const run = `${snapchatAccountId}:${datePreset}`;
     if (snapchatRun.current === run) return;
     snapchatRun.current = run;
