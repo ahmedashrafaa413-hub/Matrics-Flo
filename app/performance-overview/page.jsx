@@ -478,7 +478,10 @@ export default function PerformanceOverviewPage() {
       if (googleAccountId) params.set("google_ads_account_id", googleAccountId);
       if (googleManagerId) params.set("google_manager_id", googleManagerId);
       const result = await apiGet(`/api/performance/overview?${params}`);
-      if (dataGate.current.accepts(requestId)) setData(result);
+      if (!dataGate.current.accepts(requestId)) return;
+      // A background reload never replaces good numbers with a failed Snapchat row.
+      if (silent && result.spend_sources?.find((row) => row.key === "snapchat")?.data_status !== "complete") setSnapchatFailed(true);
+      else setData(result);
     } catch (err) {
       if (!dataGate.current.accepts(requestId)) return;
       if (silent) setSnapchatFailed(true);
