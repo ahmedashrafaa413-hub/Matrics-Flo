@@ -406,6 +406,7 @@ export default function PerformanceOverviewPage() {
   const comparisonGate = useRef(createRequestGate());
   const hourlyGate = useRef(createRequestGate());
   const snapchatRun = useRef("");
+  const latestLoadData = useRef(null);
   /* Data loaders */
   const loadAccounts = useCallback(async () => {
     setLoadingAccounts(true);
@@ -556,6 +557,7 @@ export default function PerformanceOverviewPage() {
   }, [loadAccounts]);
   useEffect(() => { if (ready) loadData(); return () => dataGate.current.invalidate(); }, [ready, loadData]);
   useEffect(() => { loadDailyComparison(); return () => comparisonGate.current.invalidate(); }, [loadDailyComparison]);
+  useEffect(() => { latestLoadData.current = loadData; }, [loadData]);
   // The page never waits for Snapchat's conversions: it shows the saved ones, asks for
   // new ones once per load, then replaces the numbers in place.
   const snapchatStatus = data?.spend_sources?.find((row) => row.key === "snapchat")?.metrics_status;
@@ -566,9 +568,9 @@ export default function PerformanceOverviewPage() {
     snapchatRun.current = run;
     setSnapchatFailed(false);
     apiPost("/api/snapchat/totals", { account_id: snapchatAccountId, date_preset: datePreset }, { timeoutMs: 120000 })
-      .then(() => { if (snapchatRun.current === run) loadData({ silent: true }); })
+      .then(() => { if (snapchatRun.current === run) latestLoadData.current({ silent: true }); })
       .catch(() => { if (snapchatRun.current === run) setSnapchatFailed(true); });
-  }, [snapchatStatus, loadingData, snapchatAccountId, datePreset, loadData]);
+  }, [snapchatStatus, loadingData, snapchatAccountId, datePreset]);
   useEffect(() => {
     loadRealtime();
     const id = window.setInterval(loadRealtime, 30_000);
